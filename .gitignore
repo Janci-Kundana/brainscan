@@ -32,4 +32,5 @@ Kaggle_Dataset/
 *.zip
 *.pdf
 !results/figures/*.png
+!results/figures/medcam/**/*.png
 !frontend/public/favicon.png
