@@ -1,0 +1,431 @@
+{
+  "run_id": "kaggle_cnn_grouped_clean_s42_f0",
+  "dataset": "kaggle",
+  "model": "cnn",
+  "pretrained": false,
+  "freeze_backbone": false,
+  "split_file": "splits_kaggle_grouped_clean.csv",
+  "split_tag": "grouped_clean",
+  "fold": 0,
+  "seed": 42,
+  "device": "mps",
+  "smoke_test": false,
+  "environment": {
+    "python_version": "3.11.15",
+    "platform": "macOS-26.7.3-x86_64-i386-64bit",
+    "torch_version": "2.2.2",
+    "numpy_version": "1.26.4",
+    "cuda_available": false,
+    "cuda_version": null,
+    "mps_available": true,
+    "git_commit": "50d5d24"
+  },
+  "config": {
+    "project": {
+      "name": "BrainScan AI",
+      "disclaimer": "Research prototype - not for clinical use."
+    },
+    "paths": {
+      "raw_kaggle": "Kaggle_Dataset",
+      "cache_224": "data/processed/cache_224",
+      "manifests_dir": "data/manifests",
+      "results_dir": "results",
+      "checkpoints_dir": "checkpoints"
+    },
+    "datasets": {
+      "kaggle": {
+        "classes": [
+          "glioma",
+          "meningioma",
+          "notumor",
+          "pituitary"
+        ],
+        "expected_total": 7200,
+        "expected_train_per_class": 1400,
+        "expected_test_per_class": 400,
+        "licence": "CC BY 4.0"
+      }
+    },
+    "preprocessing": {
+      "image_size": 224
+    },
+    "seeds": [
+      42,
+      123,
+      2026
+    ],
+    "seed": 42,
+    "experiment_seeds": [
+      42,
+      123,
+      2026
+    ],
+    "primary_seed": 42,
+    "base_config": "configs/base.yaml",
+    "dataset": "kaggle",
+    "split_file": "data/manifests/splits_kaggle_grouped_clean.csv",
+    "fold": 0,
+    "model": {
+      "name": "cnn",
+      "in_channels": 1,
+      "channels": [
+        32,
+        64,
+        128,
+        256
+      ],
+      "double_conv": true,
+      "dropout": 0.4,
+      "pretrained": false,
+      "freeze_backbone": false
+    },
+    "training": {
+      "batch_size": 32,
+      "num_workers": 0,
+      "optimizer": "adamw",
+      "lr": 0.001,
+      "backbone_lr_mult": 1.0,
+      "weight_decay": 0.0001,
+      "head_warmup_epochs": 0,
+      "max_epochs": 40,
+      "patience": 7,
+      "selection_metric": "val_macro_f1",
+      "amp": true,
+      "seeds": [
+        42,
+        123,
+        2026
+      ]
+    },
+    "explainability": {
+      "library": "medcam",
+      "backend": "gcam",
+      "layer": "blocks.3.conv",
+      "num_samples": 8
+    }
+  },
+  "norm_stats_train_only": {
+    "mean": 0.18607944719810468,
+    "std": 0.1995199007930538
+  },
+  "class_names": [
+    "glioma",
+    "meningioma",
+    "notumor",
+    "pituitary"
+  ],
+  "model_stats": {
+    "total_params": 1173668,
+    "trainable_params": 1173668,
+    "checkpoint_size_mb": 4.5052,
+    "inference_ms_batch1": 13.7064
+  },
+  "best_epoch": 19,
+  "best_val_macro_f1": 0.9291133339737387,
+  "history": [
+    {
+      "epoch": 1.0,
+      "train_loss": 0.8527124409157236,
+      "train_macro_f1": 0.6573585358138301,
+      "val_loss": 0.952301193003297,
+      "val_macro_f1": 0.6291584093043556
+    },
+    {
+      "epoch": 2.0,
+      "train_loss": 0.7189213737813488,
+      "train_macro_f1": 0.7229247507552946,
+      "val_loss": 0.8109871755656084,
+      "val_macro_f1": 0.6988998458788818
+    },
+    {
+      "epoch": 3.0,
+      "train_loss": 0.6148481914784832,
+      "train_macro_f1": 0.7706258121063961,
+      "val_loss": 0.9383347915465551,
+      "val_macro_f1": 0.6093539009882288
+    },
+    {
+      "epoch": 4.0,
+      "train_loss": 0.5663135575430681,
+      "train_macro_f1": 0.7927575849570893,
+      "val_loss": 0.8440179843401143,
+      "val_macro_f1": 0.6015465940550413
+    },
+    {
+      "epoch": 5.0,
+      "train_loss": 0.5167574203579881,
+      "train_macro_f1": 0.8076959915024529,
+      "val_loss": 0.5022632214725888,
+      "val_macro_f1": 0.8106943242768879
+    },
+    {
+      "epoch": 6.0,
+      "train_loss": 0.4777918856626548,
+      "train_macro_f1": 0.8247700736031618,
+      "val_loss": 0.5264015496067318,
+      "val_macro_f1": 0.8062257192873203
+    },
+    {
+      "epoch": 7.0,
+      "train_loss": 0.45072427764172074,
+      "train_macro_f1": 0.8380959572718122,
+      "val_loss": 0.4535400174202682,
+      "val_macro_f1": 0.8482164082447031
+    },
+    {
+      "epoch": 8.0,
+      "train_loss": 0.4260661995262285,
+      "train_macro_f1": 0.8411578814969813,
+      "val_loss": 0.48619326934610163,
+      "val_macro_f1": 0.823245776172563
+    },
+    {
+      "epoch": 9.0,
+      "train_loss": 0.40765062664571433,
+      "train_macro_f1": 0.8547110516438963,
+      "val_loss": 0.418361239461727,
+      "val_macro_f1": 0.852262266298951
+    },
+    {
+      "epoch": 10.0,
+      "train_loss": 0.3721325207982824,
+      "train_macro_f1": 0.8661231264774369,
+      "val_loss": 0.32005511327286656,
+      "val_macro_f1": 0.8961948108891897
+    },
+    {
+      "epoch": 11.0,
+      "train_loss": 0.34310769106987365,
+      "train_macro_f1": 0.8731588316556976,
+      "val_loss": 0.38313799696052203,
+      "val_macro_f1": 0.8722172445426308
+    },
+    {
+      "epoch": 12.0,
+      "train_loss": 0.33752412237945456,
+      "train_macro_f1": 0.8804990344645462,
+      "val_loss": 0.3674499591578527,
+      "val_macro_f1": 0.867292244262956
+    },
+    {
+      "epoch": 13.0,
+      "train_loss": 0.3128808700513496,
+      "train_macro_f1": 0.8895293533060641,
+      "val_loss": 0.4040884126228042,
+      "val_macro_f1": 0.841826045705356
+    },
+    {
+      "epoch": 14.0,
+      "train_loss": 0.3030303888866225,
+      "train_macro_f1": 0.8941185660404596,
+      "val_loss": 0.29890625078699024,
+      "val_macro_f1": 0.9109139174583823
+    },
+    {
+      "epoch": 15.0,
+      "train_loss": 0.2823673989220992,
+      "train_macro_f1": 0.8988995384636209,
+      "val_loss": 0.2673481182134488,
+      "val_macro_f1": 0.9157921118011447
+    },
+    {
+      "epoch": 16.0,
+      "train_loss": 0.26064176530592303,
+      "train_macro_f1": 0.904433143030354,
+      "val_loss": 0.2951204456133222,
+      "val_macro_f1": 0.913497520836225
+    },
+    {
+      "epoch": 17.0,
+      "train_loss": 0.26050661297864486,
+      "train_macro_f1": 0.909579962821568,
+      "val_loss": 0.2646589730879856,
+      "val_macro_f1": 0.9140541213704018
+    },
+    {
+      "epoch": 18.0,
+      "train_loss": 0.23571439038910597,
+      "train_macro_f1": 0.9178306617488865,
+      "val_loss": 0.2660199275916803,
+      "val_macro_f1": 0.9170166431604424
+    },
+    {
+      "epoch": 19.0,
+      "train_loss": 0.22528250340409336,
+      "train_macro_f1": 0.9204267033250172,
+      "val_loss": 0.23751373605180565,
+      "val_macro_f1": 0.9291133339737387
+    },
+    {
+      "epoch": 20.0,
+      "train_loss": 0.22846535356530617,
+      "train_macro_f1": 0.9198216931404182,
+      "val_loss": 0.23719370297855447,
+      "val_macro_f1": 0.9278779402618412
+    }
+  ],
+  "test_metrics": {
+    "accuracy": 0.9221032132424537,
+    "macro_f1": 0.9214879659602739,
+    "weighted_f1": 0.9215300878528468,
+    "balanced_accuracy": 0.9221105909533074,
+    "roc_auc_ovr": 0.9869255278605958,
+    "brier_score": 0.11686799116399857,
+    "ece_15": 0.020605682369100313,
+    "per_class": {
+      "glioma": {
+        "precision": 0.981042654028436,
+        "recall": 0.8054474708171206,
+        "f1": 0.8846153846153846,
+        "support": 257
+      },
+      "meningioma": {
+        "precision": 0.8321678321678322,
+        "recall": 0.9296875,
+        "f1": 0.8782287822878229,
+        "support": 256
+      },
+      "notumor": {
+        "precision": 0.9423076923076923,
+        "recall": 0.953307392996109,
+        "f1": 0.9477756286266924,
+        "support": 257
+      },
+      "pituitary": {
+        "precision": 0.9518518518518518,
+        "recall": 1.0,
+        "f1": 0.9753320683111955,
+        "support": 257
+      }
+    },
+    "confusion_matrix_counts": [
+      [
+        207,
+        37,
+        10,
+        3
+      ],
+      [
+        4,
+        238,
+        5,
+        9
+      ],
+      [
+        0,
+        11,
+        245,
+        1
+      ],
+      [
+        0,
+        0,
+        0,
+        257
+      ]
+    ],
+    "confusion_matrix_row_norm": [
+      [
+        0.8054474708171206,
+        0.14396887159533073,
+        0.038910505836575876,
+        0.011673151750972763
+      ],
+      [
+        0.015625,
+        0.9296875,
+        0.01953125,
+        0.03515625
+      ],
+      [
+        0.0,
+        0.042801556420233464,
+        0.953307392996109,
+        0.0038910505836575876
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "n_samples": 1027,
+    "test_loss": 0.23253712951937489
+  },
+  "predictions_csv": "/Users/apple/University/Year 3/Quater 2/S-6, Foundation Models in Biology/Project/Brain_Scan/results/predictions/kaggle_cnn_grouped_clean_s42_f0.csv",
+  "medcam_overlays": [
+    {
+      "image_id": "kaggle_training_glioma_Tr-gl_10",
+      "true_label": "glioma",
+      "pred_label": "meningioma",
+      "pred_prob": 0.5063939094543457,
+      "layer": "blocks.3.conv",
+      "backend": "gcam",
+      "overlay_path": "/Users/apple/University/Year 3/Quater 2/S-6, Foundation Models in Biology/Project/Brain_Scan/results/figures/medcam/kaggle_cnn_grouped_clean_s42_f0/kaggle_training_glioma_Tr-gl_10_gcam.png"
+    },
+    {
+      "image_id": "kaggle_training_meningioma_Tr-aug-me_18",
+      "true_label": "meningioma",
+      "pred_label": "meningioma",
+      "pred_prob": 0.9318803548812866,
+      "layer": "blocks.3.conv",
+      "backend": "gcam",
+      "overlay_path": "/Users/apple/University/Year 3/Quater 2/S-6, Foundation Models in Biology/Project/Brain_Scan/results/figures/medcam/kaggle_cnn_grouped_clean_s42_f0/kaggle_training_meningioma_Tr-aug-me_18_gcam.png"
+    },
+    {
+      "image_id": "kaggle_training_notumor_Tr-no_1008",
+      "true_label": "notumor",
+      "pred_label": "notumor",
+      "pred_prob": 0.9940673112869263,
+      "layer": "blocks.3.conv",
+      "backend": "gcam",
+      "overlay_path": "/Users/apple/University/Year 3/Quater 2/S-6, Foundation Models in Biology/Project/Brain_Scan/results/figures/medcam/kaggle_cnn_grouped_clean_s42_f0/kaggle_training_notumor_Tr-no_1008_gcam.png"
+    },
+    {
+      "image_id": "kaggle_training_pituitary_Tr-pi_100",
+      "true_label": "pituitary",
+      "pred_label": "pituitary",
+      "pred_prob": 0.8161086440086365,
+      "layer": "blocks.3.conv",
+      "backend": "gcam",
+      "overlay_path": "/Users/apple/University/Year 3/Quater 2/S-6, Foundation Models in Biology/Project/Brain_Scan/results/figures/medcam/kaggle_cnn_grouped_clean_s42_f0/kaggle_training_pituitary_Tr-pi_100_gcam.png"
+    },
+    {
+      "image_id": "kaggle_training_glioma_Tr-gl_1002",
+      "true_label": "glioma",
+      "pred_label": "glioma",
+      "pred_prob": 0.9957093000411987,
+      "layer": "blocks.3.conv",
+      "backend": "gcam",
+      "overlay_path": "/Users/apple/University/Year 3/Quater 2/S-6, Foundation Models in Biology/Project/Brain_Scan/results/figures/medcam/kaggle_cnn_grouped_clean_s42_f0/kaggle_training_glioma_Tr-gl_1002_gcam.png"
+    },
+    {
+      "image_id": "kaggle_training_meningioma_Tr-aug-me_21",
+      "true_label": "meningioma",
+      "pred_label": "meningioma",
+      "pred_prob": 0.8978970646858215,
+      "layer": "blocks.3.conv",
+      "backend": "gcam",
+      "overlay_path": "/Users/apple/University/Year 3/Quater 2/S-6, Foundation Models in Biology/Project/Brain_Scan/results/figures/medcam/kaggle_cnn_grouped_clean_s42_f0/kaggle_training_meningioma_Tr-aug-me_21_gcam.png"
+    },
+    {
+      "image_id": "kaggle_training_notumor_Tr-no_1014",
+      "true_label": "notumor",
+      "pred_label": "notumor",
+      "pred_prob": 0.9999439716339111,
+      "layer": "blocks.3.conv",
+      "backend": "gcam",
+      "overlay_path": "/Users/apple/University/Year 3/Quater 2/S-6, Foundation Models in Biology/Project/Brain_Scan/results/figures/medcam/kaggle_cnn_grouped_clean_s42_f0/kaggle_training_notumor_Tr-no_1014_gcam.png"
+    },
+    {
+      "image_id": "kaggle_training_pituitary_Tr-pi_1005",
+      "true_label": "pituitary",
+      "pred_label": "pituitary",
+      "pred_prob": 0.9910765886306763,
+      "layer": "blocks.3.conv",
+      "backend": "gcam",
+      "overlay_path": "/Users/apple/University/Year 3/Quater 2/S-6, Foundation Models in Biology/Project/Brain_Scan/results/figures/medcam/kaggle_cnn_grouped_clean_s42_f0/kaggle_training_pituitary_Tr-pi_1005_gcam.png"
+    }
+  ]
+}
