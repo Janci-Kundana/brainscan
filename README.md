@@ -59,6 +59,7 @@ python -m src.explainability.medcam_xai --model medvit_v2 --backend gcam --num-s
 # Run or aggregate all 4 Kaggle architectures
 python -m experiments.kaggle_models.run_kaggle_benchmark --models convnextv2_tiny medvit_v2 mobilenetv4_conv_medium dinov3_convnext_tiny --run-medcam
 ```
+- **Google Colab GPU notebook:** [notebooks/03_kaggle_models_colab.ipynb](notebooks/03_kaggle_models_colab.ipynb) runs full GPU training & MedCAM overlays across all 4 Kaggle models.
 
 ## Key Documentation
 - [DECISIONS.md](DECISIONS.md)

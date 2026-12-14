@@ -1,0 +1,78 @@
+{
+  "model": "mobilenetv4_conv_medium",
+  "backend": "gcam",
+  "samples": [
+    {
+      "image_id": "kaggle_training_glioma_Tr-gl_10",
+      "true_label": "glioma",
+      "pred_label": "glioma",
+      "pred_prob": 0.9999998807907104,
+      "layer": "blocks.4",
+      "backend": "gcam",
+      "overlay_path": "/Users/apple/University/Year 3/Quater 2/S-6, Foundation Models in Biology/Project/Brain_Scan/results/figures/medcam/kaggle_mobilenetv4_conv_medium_grouped_clean_s42_f0/kaggle_training_glioma_Tr-gl_10_gcam.png"
+    },
+    {
+      "image_id": "kaggle_training_meningioma_Tr-aug-me_18",
+      "true_label": "meningioma",
+      "pred_label": "meningioma",
+      "pred_prob": 0.9425445795059204,
+      "layer": "blocks.4",
+      "backend": "gcam",
+      "overlay_path": "/Users/apple/University/Year 3/Quater 2/S-6, Foundation Models in Biology/Project/Brain_Scan/results/figures/medcam/kaggle_mobilenetv4_conv_medium_grouped_clean_s42_f0/kaggle_training_meningioma_Tr-aug-me_18_gcam.png"
+    },
+    {
+      "image_id": "kaggle_training_notumor_Tr-no_1008",
+      "true_label": "notumor",
+      "pred_label": "notumor",
+      "pred_prob": 1.0,
+      "layer": "blocks.4",
+      "backend": "gcam",
+      "overlay_path": "/Users/apple/University/Year 3/Quater 2/S-6, Foundation Models in Biology/Project/Brain_Scan/results/figures/medcam/kaggle_mobilenetv4_conv_medium_grouped_clean_s42_f0/kaggle_training_notumor_Tr-no_1008_gcam.png"
+    },
+    {
+      "image_id": "kaggle_training_pituitary_Tr-pi_100",
+      "true_label": "pituitary",
+      "pred_label": "pituitary",
+      "pred_prob": 0.9985532164573669,
+      "layer": "blocks.4",
+      "backend": "gcam",
+      "overlay_path": "/Users/apple/University/Year 3/Quater 2/S-6, Foundation Models in Biology/Project/Brain_Scan/results/figures/medcam/kaggle_mobilenetv4_conv_medium_grouped_clean_s42_f0/kaggle_training_pituitary_Tr-pi_100_gcam.png"
+    },
+    {
+      "image_id": "kaggle_training_glioma_Tr-gl_1002",
+      "true_label": "glioma",
+      "pred_label": "glioma",
+      "pred_prob": 1.0,
+      "layer": "blocks.4",
+      "backend": "gcam",
+      "overlay_path": "/Users/apple/University/Year 3/Quater 2/S-6, Foundation Models in Biology/Project/Brain_Scan/results/figures/medcam/kaggle_mobilenetv4_conv_medium_grouped_clean_s42_f0/kaggle_training_glioma_Tr-gl_1002_gcam.png"
+    },
+    {
+      "image_id": "kaggle_training_meningioma_Tr-aug-me_21",
+      "true_label": "meningioma",
+      "pred_label": "meningioma",
+      "pred_prob": 0.9999998807907104,
+      "layer": "blocks.4",
+      "backend": "gcam",
+      "overlay_path": "/Users/apple/University/Year 3/Quater 2/S-6, Foundation Models in Biology/Project/Brain_Scan/results/figures/medcam/kaggle_mobilenetv4_conv_medium_grouped_clean_s42_f0/kaggle_training_meningioma_Tr-aug-me_21_gcam.png"
+    },
+    {
+      "image_id": "kaggle_training_notumor_Tr-no_1014",
+      "true_label": "notumor",
+      "pred_label": "glioma",
+      "pred_prob": 1.0,
+      "layer": "blocks.4",
+      "backend": "gcam",
+      "overlay_path": "/Users/apple/University/Year 3/Quater 2/S-6, Foundation Models in Biology/Project/Brain_Scan/results/figures/medcam/kaggle_mobilenetv4_conv_medium_grouped_clean_s42_f0/kaggle_training_notumor_Tr-no_1014_gcam.png"
+    },
+    {
+      "image_id": "kaggle_training_pituitary_Tr-pi_1005",
+      "true_label": "pituitary",
+      "pred_label": "pituitary",
+      "pred_prob": 1.0,
+      "layer": "blocks.4",
+      "backend": "gcam",
+      "overlay_path": "/Users/apple/University/Year 3/Quater 2/S-6, Foundation Models in Biology/Project/Brain_Scan/results/figures/medcam/kaggle_mobilenetv4_conv_medium_grouped_clean_s42_f0/kaggle_training_pituitary_Tr-pi_1005_gcam.png"
+    }
+  ]
+}

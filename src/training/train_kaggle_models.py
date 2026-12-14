@@ -57,6 +57,7 @@ def train_and_evaluate_kaggle(
     fold_override: int | None = None,
     seed: int = 42,
     max_epochs_override: int | None = None,
+    batch_size_override: int | None = None,
     pretrained_override: bool | None = None,
     freeze_backbone_override: bool | None = None,
     checkpoint_path_override: str | Path | None = None,
@@ -132,7 +133,7 @@ def train_and_evaluate_kaggle(
         subset_seed=seed,
     )
 
-    batch_size = int(tcfg["batch_size"])
+    batch_size = int(batch_size_override or tcfg["batch_size"])
     num_workers = int(tcfg.get("num_workers", 0))
     train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, num_workers=num_workers)
     val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, num_workers=num_workers)
@@ -338,6 +339,7 @@ def main() -> None:
     parser.add_argument("--fold", type=int, default=None)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--epochs", type=int, default=None)
+    parser.add_argument("--batch-size", type=int, default=None, help="Optional batch_size override.")
     parser.add_argument("--out-dir", default="results")
     parser.add_argument("--checkpoint-dir", default="checkpoints")
     parser.add_argument("--device", default="auto")
@@ -361,6 +363,7 @@ def main() -> None:
         fold_override=args.fold,
         seed=args.seed,
         max_epochs_override=args.epochs,
+        batch_size_override=args.batch_size,
         pretrained_override=False if args.no_pretrained else None,
         freeze_backbone_override=True if args.freeze_backbone else None,
         checkpoint_path_override=args.checkpoint_path,

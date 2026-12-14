@@ -1,0 +1,2 @@
+model,split_tag,n_runs,total_params,inference_ms_batch1,accuracy_mean,accuracy_std,macro_f1_mean,macro_f1_std,balanced_accuracy_mean,balanced_accuracy_std,roc_auc_ovr_mean,roc_auc_ovr_std,ece_15_mean,ece_15_std,brier_score_mean,brier_score_std
+mobilenetv4_conv_medium,grouped_clean,1,8439636,47.4764,0.9737098344693281,0.0,0.9737010770631068,0.0,0.9737050097276265,0.0,0.9949523149566468,0.0,0.01796752208628,0.0,0.04546554054543415,0.0
