@@ -444,7 +444,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Train and evaluate Custom CNN on BrainScan AI.")
     parser.add_argument("--config", default="configs/cnn.yaml")
     parser.add_argument("--dataset", choices=["kaggle"], default="kaggle")
-    parser.add_argument("--split-file", default="data/manifests/splits_kaggle_grouped_clean.csv")
+    parser.add_argument("--split-file", default="data/manifests/splits_kaggle_unique_clean.csv")
     parser.add_argument("--fold", type=int, default=0)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--epochs", type=int, default=None, help="Optional max_epochs override.")

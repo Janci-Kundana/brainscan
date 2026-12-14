@@ -8,7 +8,7 @@
     "cuda_available": false,
     "cuda_version": null,
     "mps_available": false,
-    "git_commit": "cd65ad7"
+    "git_commit": "9efaca3"
   },
   "kaggle": {
     "source_folder": "Kaggle_Dataset",

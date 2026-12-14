@@ -10,7 +10,7 @@
       "cuda_available": false,
       "cuda_version": null,
       "mps_available": false,
-      "git_commit": "cd65ad7"
+      "git_commit": "9efaca3"
     },
     "kaggle": {
       "source_folder": "Kaggle_Dataset",
@@ -73,7 +73,7 @@
       "pct_test_with_train_twin": 7.12,
       "n_train_with_test_twin": 115
     },
-    "kaggle_primary": {
+    "kaggle_upright_primary": {
       "dataset": "kaggle",
       "method": "phash_T4_plus_exact",
       "threshold": 4,
@@ -90,66 +90,66 @@
       "pct_test_with_train_twin": 44.56,
       "n_train_with_test_twin": 1283
     },
-    "kaggle_T6": {
+    "kaggle_primary": {
       "dataset": "kaggle",
-      "method": "phash_T6_plus_exact",
-      "threshold": 6,
+      "method": "orient_phash_T4_plus_exact",
+      "threshold": 4,
       "n_images": 7200,
-      "n_unique_groups": 3412,
-      "n_dup_clusters": 1230,
-      "n_images_in_dup_clusters": 5018,
-      "n_redundant_images": 3788,
-      "max_cluster_size": 182,
-      "n_label_conflict_clusters": 64,
-      "n_cross_split_clusters": 614,
+      "n_unique_groups": 2858,
+      "n_dup_clusters": 1655,
+      "n_images_in_dup_clusters": 5997,
+      "n_redundant_images": 4342,
+      "max_cluster_size": 83,
+      "n_label_conflict_clusters": 33,
+      "n_cross_split_clusters": 746,
       "n_test_total": 1600,
-      "n_test_with_train_twin": 1036,
-      "pct_test_with_train_twin": 64.75,
-      "n_train_with_test_twin": 2261
+      "n_test_with_train_twin": 1242,
+      "pct_test_with_train_twin": 77.62,
+      "n_train_with_test_twin": 2588
     },
     "kaggle_cross_split_by_class": [
       {
         "label": "glioma",
         "n_test_total": 400,
-        "n_test_leaked": 83,
-        "pct_test_leaked": 20.75,
+        "n_test_leaked": 176,
+        "pct_test_leaked": 44.0,
         "n_train_total": 1400,
-        "n_train_leaked": 134
+        "n_train_leaked": 363
       },
       {
         "label": "meningioma",
         "n_test_total": 400,
-        "n_test_leaked": 179,
-        "pct_test_leaked": 44.75,
+        "n_test_leaked": 323,
+        "pct_test_leaked": 80.75,
         "n_train_total": 1400,
-        "n_train_leaked": 221
+        "n_train_leaked": 551
       },
       {
         "label": "notumor",
         "n_test_total": 400,
-        "n_test_leaked": 353,
-        "pct_test_leaked": 88.25,
+        "n_test_leaked": 400,
+        "pct_test_leaked": 100.0,
         "n_train_total": 1400,
-        "n_train_leaked": 757
+        "n_train_leaked": 1020
       },
       {
         "label": "pituitary",
         "n_test_total": 400,
-        "n_test_leaked": 98,
-        "pct_test_leaked": 24.5,
+        "n_test_leaked": 343,
+        "pct_test_leaked": 85.75,
         "n_train_total": 1400,
-        "n_train_leaked": 171
+        "n_train_leaked": 654
       },
       {
         "label": "ALL",
         "n_test_total": 1600,
-        "n_test_leaked": 713,
-        "pct_test_leaked": 44.56,
+        "n_test_leaked": 1242,
+        "pct_test_leaked": 77.62,
         "n_train_total": 5600,
-        "n_train_leaked": 1283
+        "n_train_leaked": 2588
       }
     ],
-    "n_label_conflicts": 26
+    "n_label_conflicts": 33
   },
   "figures": [
     "results/figures/eda_class_distribution.png",

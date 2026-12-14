@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
@@ -164,7 +165,15 @@ def train_and_evaluate_kaggle(
     scheduler_epochs = max(1, max_epochs - head_warmup_epochs)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=scheduler_epochs)
 
-    loss_fn = nn.CrossEntropyLoss()
+    class_weights_list: list[float] | None = None
+    weight_tensor: torch.Tensor | None = None
+    if bool(tcfg.get("use_class_weights", True)):
+        counts = np.bincount(np.asarray(train_ds.label_ids), minlength=num_classes).astype(np.float64)
+        weights = counts.sum() / (num_classes * np.maximum(counts, 1.0))
+        class_weights_list = [float(w) for w in weights]
+        weight_tensor = torch.tensor(weights, dtype=torch.float32, device=device)
+
+    loss_fn = nn.CrossEntropyLoss(weight=weight_tensor)
     scaler = torch.cuda.amp.GradScaler(enabled=(device.type == "cuda" and bool(tcfg.get("amp", True))))
 
     split_tag = _derive_split_tag(split_path)
@@ -309,6 +318,7 @@ def train_and_evaluate_kaggle(
         "config": cfg,
         "norm_stats_train_only": {"mean": mean, "std": std},
         "class_names": class_names,
+        "class_weights_train_only": class_weights_list,
         "model_stats": {
             "total_params": total_params,
             "trainable_params": trainable_params,

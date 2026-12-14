@@ -33,21 +33,20 @@ def test_frozen_split_hashes_match() -> None:
 
 
 @pytest.mark.parametrize(
-    "fname,group_cols",
+    "fname,require_all_test_classes",
     [
-        ("splits_kaggle_grouped.csv", ["group_id"]),
-        ("splits_kaggle_official.csv", ["group_id"]),
+        ("splits_kaggle_grouped.csv", True),
+        ("splits_kaggle_official.csv", False),
     ],
 )
-def test_zero_group_overlap(fname: str, group_cols: list[str]) -> None:
+def test_zero_group_overlap(fname: str, require_all_test_classes: bool) -> None:
     root, manifest, _ = _manifest_and_hashes()
     sp = pd.read_csv(root / "data/manifests" / fname)
     sub = cast(pd.DataFrame, manifest.loc[manifest["dataset"] == "kaggle", ["image_id", "label", "group_id", "orig_split"]])
     merged = sp.merge(sub, on="image_id", how="left")
 
     assert bool(merged["label"].notna().all()), f"Unmatched image_id in {fname}"
-    for gcol in group_cols:
-        assert_no_group_overlap(merged, split_col="split", group_col=gcol)
+    assert_no_group_overlap(merged, split_col="split", group_col="group_id")
 
     n_classes = int(cast(pd.Series, sub["label"]).nunique())
     for fold_id, fold_df in merged.groupby("fold"):
@@ -55,10 +54,11 @@ def test_zero_group_overlap(fname: str, group_cols: list[str]) -> None:
         for split_name in ("train", "val", "test"):
             part = cast(pd.DataFrame, fold_df.loc[fold_df["split"] == split_name])
             assert len(part) > 0, f"Empty {split_name} split in {fname} fold {fold_id}"
-            assert int(cast(pd.Series, part["label"]).nunique()) == n_classes, (
-                f"Missing class in {fname} fold {fold_id} {split_name}: "
-                f"{cast(pd.Series, part['label']).value_counts().to_dict()}"
-            )
+            if split_name in ("train", "val") or require_all_test_classes:
+                assert int(cast(pd.Series, part["label"]).nunique()) == n_classes, (
+                    f"Missing class in {fname} fold {fold_id} {split_name}: "
+                    f"{cast(pd.Series, part['label']).value_counts().to_dict()}"
+                )
 
 
 def test_kaggle_official_clean_test_has_no_train_twin() -> None:

@@ -2,7 +2,7 @@
 base_config: "configs/base.yaml"
 
 dataset: "kaggle"
-split_file: "data/manifests/splits_kaggle_grouped_clean.csv"
+split_file: "data/manifests/splits_kaggle_unique_clean.csv"
 fold: 0
 
 model:
@@ -22,6 +22,7 @@ training:
   head_warmup_epochs: 2
   max_epochs: 30
   patience: 6
+  use_class_weights: true
   selection_metric: "val_macro_f1"
   amp: true
   seeds: [42, 123, 2026]

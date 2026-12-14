@@ -202,10 +202,10 @@ def main() -> None:
 
     split_specs = [
         ("splits_kaggle_grouped.csv", [0]),
+        ("splits_kaggle_unique_clean.csv", [0]),
         ("splits_kaggle_grouped_clean.csv", [0]),
         ("splits_kaggle_imagelevel.csv", [0]),
         ("splits_kaggle_official.csv", [0]),
-        ("splits_kaggle_official_clean_nocc.csv", [0]),
     ]
     for fname, folds in split_specs:
         sp_path = manifests_dir / fname

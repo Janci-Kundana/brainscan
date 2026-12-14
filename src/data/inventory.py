@@ -21,11 +21,14 @@ def compute_image_hashes_and_stats(
     pil_gray_u8: Image.Image,
     hash_resize: int = 256,
 ) -> dict[str, Any]:
-    """Compute decoded 256x256 SHA-256, pHash, dHash, and intensity/border statistics."""
+    """Compute decoded 256x256 SHA-256, upright & flip/rot180 pHash, dHash, and border statistics."""
     resized = pil_gray_u8.resize((hash_resize, hash_resize), Image.Resampling.BILINEAR)
     arr_256 = np.asarray(resized, dtype=np.uint8)
     decoded_sha256 = hashlib.sha256(arr_256.tobytes()).hexdigest()
     phash_hex = str(imagehash.phash(resized))
+    phash_hflip_hex = str(imagehash.phash(resized.transpose(Image.Transpose.FLIP_LEFT_RIGHT)))
+    phash_vflip_hex = str(imagehash.phash(resized.transpose(Image.Transpose.FLIP_TOP_BOTTOM)))
+    phash_rot180_hex = str(imagehash.phash(resized.transpose(Image.Transpose.ROTATE_180)))
     dhash_hex = str(imagehash.dhash(resized))
 
     arr_orig = np.asarray(pil_gray_u8, dtype=np.float32)
@@ -41,6 +44,9 @@ def compute_image_hashes_and_stats(
     return {
         "decoded_sha256": decoded_sha256,
         "phash": phash_hex,
+        "phash_hflip": phash_hflip_hex,
+        "phash_vflip": phash_vflip_hex,
+        "phash_rot180": phash_rot180_hex,
         "dhash": dhash_hex,
         "pixel_mean": float(arr_orig.mean()),
         "pixel_std": float(arr_orig.std()),
@@ -122,6 +128,9 @@ def run_inventory(config_path: str | Path = "configs/audit.yaml") -> pd.DataFram
             metrics = {
                 "decoded_sha256": "",
                 "phash": "",
+                "phash_hflip": "",
+                "phash_vflip": "",
+                "phash_rot180": "",
                 "dhash": "",
                 "pixel_mean": np.nan,
                 "pixel_std": np.nan,
@@ -157,6 +166,9 @@ def run_inventory(config_path: str | Path = "configs/audit.yaml") -> pd.DataFram
                 "image_id": image_id,
                 "dataset": "kaggle",
                 "decoded_sha256": metrics["decoded_sha256"],
+                "phash_hflip": metrics["phash_hflip"],
+                "phash_vflip": metrics["phash_vflip"],
+                "phash_rot180": metrics["phash_rot180"],
                 "mode": orig_mode,
                 "file_size": int(file_size),
                 "quality_flags": ";".join(flags) if flags else "ok",

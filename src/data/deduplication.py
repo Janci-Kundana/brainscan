@@ -1,4 +1,4 @@
-"""Duplicate and leakage audit module (Experiment E01 — Kaggle) + EDA/leakage figures."""
+"""Duplicate and leakage audit module (Experiment E01 — Orientation-Invariant Kaggle)."""
 
 from __future__ import annotations
 
@@ -77,6 +77,32 @@ def find_near_dup_pairs(
     return pairs
 
 
+def find_bipartite_near_dup_pairs(
+    hashes_a: list[str],
+    hashes_b: list[str],
+    threshold: int,
+    chunk_size: int = 512,
+) -> list[tuple[int, int, int]]:
+    """Find all (i_a, j_b, hamming_dist) with hamming_dist <= threshold."""
+    na, nb = len(hashes_a), len(hashes_b)
+    if na == 0 or nb == 0:
+        return []
+    arr_a = hex_hashes_to_uint64(hashes_a)
+    arr_b = hex_hashes_to_uint64(hashes_b)
+    pairs: list[tuple[int, int, int]] = []
+
+    for start in range(0, na, chunk_size):
+        end = min(start + chunk_size, na)
+        xor = np.bitwise_xor(arr_a[start:end, None], arr_b[None, :])
+        dists = _POPCOUNT_LUT[xor.view(np.uint8).reshape(end - start, nb, 8)].sum(axis=2)
+        rows, cols = np.where(dists <= threshold)
+        for r, c in zip(rows.tolist(), cols.tolist()):
+            gi = start + r
+            if gi != c:
+                pairs.append((gi, c, int(dists[r, c])))
+    return pairs
+
+
 def build_duplicate_components(
     sha256_list: list[str],
     decoded_sha256_list: list[str],
@@ -84,7 +110,7 @@ def build_duplicate_components(
     phash_threshold: int | None = None,
     precomputed_pairs: list[tuple[int, int, int]] | None = None,
 ) -> list[int]:
-    """Group items using Union-Find over exact bytes, decoded pixels, and optional pHash."""
+    """Group items using Union-Find over exact bytes, decoded pixels, and optional upright pHash."""
     n = len(sha256_list)
     uf = UnionFind(n)
 
@@ -106,6 +132,53 @@ def build_duplicate_components(
             else find_near_dup_pairs(phash_list, phash_threshold)
         )
         for i, j, _ in pairs:
+            uf.union(i, j)
+
+    return uf.components()
+
+
+def build_orientation_invariant_components(
+    sha256_list: list[str],
+    decoded_sha256_list: list[str],
+    phash_list: list[str],
+    phash_hflip_list: list[str],
+    phash_vflip_list: list[str],
+    phash_rot180_list: list[str],
+    phash_threshold: int | None = 4,
+    precomputed_upright_pairs: list[tuple[int, int, int]] | None = None,
+    precomputed_orient_pairs: list[tuple[int, int, int]] | None = None,
+) -> list[int]:
+    """Group items invariant to H-Flip, V-Flip, and 180-deg rotation in addition to exact & upright pHash."""
+    n = len(sha256_list)
+    uf = UnionFind(n)
+
+    for key_list in (sha256_list, decoded_sha256_list):
+        buckets: dict[str, list[int]] = defaultdict(list)
+        for idx, k in enumerate(key_list):
+            if k:
+                buckets[k].append(idx)
+        for idxs in buckets.values():
+            if len(idxs) > 1:
+                head = idxs[0]
+                for other in idxs[1:]:
+                    uf.union(head, other)
+
+    if phash_threshold is not None:
+        up_pairs = (
+            [p for p in precomputed_upright_pairs if p[2] <= phash_threshold]
+            if precomputed_upright_pairs is not None
+            else find_near_dup_pairs(phash_list, phash_threshold)
+        )
+        for i, j, _ in up_pairs:
+            uf.union(i, j)
+
+        if precomputed_orient_pairs is not None:
+            orient_pairs = [p for p in precomputed_orient_pairs if p[2] <= phash_threshold]
+        else:
+            orient_pairs = []
+            for alt_list in (phash_hflip_list, phash_vflip_list, phash_rot180_list):
+                orient_pairs.extend(find_bipartite_near_dup_pairs(alt_list, phash_list, phash_threshold))
+        for i, j, _ in orient_pairs:
             uf.union(i, j)
 
     return uf.components()
@@ -165,6 +238,7 @@ def _plot_eda_and_leakage(
     class_leak_df: pd.DataFrame,
     kag_df: pd.DataFrame,
     kag_pairs_max: list[tuple[int, int, int]],
+    kag_hflip_pairs: list[tuple[int, int, int]],
     primary_t: int,
     figures_dir: Path,
     root: Path,
@@ -246,48 +320,28 @@ def _plot_eda_and_leakage(
     plt.close(fig)
     saved.append(str(p2.relative_to(root)))
 
-    # 3. E01: pHash threshold sweep
-    phash_only = cast(
+    # 3. E01: pHash threshold sweep (Upright vs Orientation-Invariant)
+    phash_up = cast(
         pd.DataFrame,
-        sweep_df.loc[
-            (sweep_df["dataset"] == "kaggle") & (cast(pd.Series, sweep_df["method"]).str.startswith("phash_T"))
-        ].copy(),
+        sweep_df.loc[cast(pd.Series, sweep_df["method"]).str.startswith("phash_T")].copy(),
+    )
+    phash_ori = cast(
+        pd.DataFrame,
+        sweep_df.loc[cast(pd.Series, sweep_df["method"]).str.startswith("orient_phash_T")].copy(),
     )
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.5))
-    axes[0].plot(
-        phash_only["threshold"].to_numpy(),
-        phash_only["n_images_in_dup_clusters"].to_numpy(),
-        marker="o",
-        label="Images in duplicate clusters",
-    )
-    axes[0].plot(
-        phash_only["threshold"].to_numpy(),
-        phash_only["n_redundant_images"].to_numpy(),
-        marker="s",
-        label="Redundant images",
-    )
+    axes[0].plot(phash_up["threshold"].to_numpy(), phash_up["n_redundant_images"].to_numpy(), marker="o", label="Upright-only redundant")
+    axes[0].plot(phash_ori["threshold"].to_numpy(), phash_ori["n_redundant_images"].to_numpy(), marker="s", label="Flip/Rot180-invariant redundant")
     axes[0].axvline(primary_t, color="crimson", linestyle="--", label=f"Primary T={primary_t}")
-    axes[0].set_title("Kaggle Duplicate Cluster Sensitivity vs pHash Threshold")
+    axes[0].set_title("Kaggle Redundant Images: Upright vs Flip-Invariant")
     axes[0].set_xlabel("pHash Hamming Threshold T")
-    axes[0].set_ylabel("Image Count")
+    axes[0].set_ylabel("Redundant Images")
     axes[0].legend()
 
-    axes[1].plot(
-        phash_only["threshold"].to_numpy(),
-        phash_only["pct_test_with_train_twin"].to_numpy(),
-        marker="o",
-        color="darkorange",
-        label="% Test leaked",
-    )
+    axes[1].plot(phash_up["threshold"].to_numpy(), phash_up["pct_test_with_train_twin"].to_numpy(), marker="o", label="Upright-only % Test leaked")
+    axes[1].plot(phash_ori["threshold"].to_numpy(), phash_ori["pct_test_with_train_twin"].to_numpy(), marker="s", color="darkorange", label="Flip/Rot180-invariant % Test leaked")
     axes[1].axvline(primary_t, color="crimson", linestyle="--", label=f"Primary T={primary_t}")
-    for r in phash_only.to_dict(orient="records"):
-        axes[1].annotate(
-            f"{float(r['pct_test_with_train_twin']):.1f}%",
-            (float(r["threshold"]), float(r["pct_test_with_train_twin"]) + 0.8),
-            ha="center",
-            fontsize=8,
-        )
-    axes[1].set_title("Kaggle Official Testing Images with Training Twin")
+    axes[1].set_title("Kaggle Official Testing Leakage (Upright vs Flip-Invariant)")
     axes[1].set_xlabel("pHash Hamming Threshold T")
     axes[1].set_ylabel("% of 1,600 Test Images")
     axes[1].legend()
@@ -298,7 +352,7 @@ def _plot_eda_and_leakage(
     plt.close(fig)
     saved.append(str(p3.relative_to(root)))
 
-    # 4. E01: Kaggle Cross-Split Leakage by Class at primary_t
+    # 4. E01: Kaggle Cross-Split Leakage by Class (Orientation-Invariant T=4)
     fig, ax = plt.subplots(figsize=(8, 4.5))
     cls_df = cast(pd.DataFrame, class_leak_df.loc[class_leak_df["label"] != "ALL"].copy())
     sns.barplot(
@@ -309,7 +363,7 @@ def _plot_eda_and_leakage(
         color="indianred",
         ax=ax,
     )
-    ax.set_title(f"Official Kaggle Cross-Split Leakage by Class (pHash <= {primary_t} + Exact)")
+    ax.set_title(f"Official Kaggle Cross-Split Leakage (Flip/Rot180-Invariant, T <= {primary_t})")
     ax.set_xlabel("Class")
     ax.set_ylabel("% of Official Test Set with Training Twin")
     cls_indexed = cls_df.set_index("label")
@@ -330,7 +384,7 @@ def _plot_eda_and_leakage(
     plt.close(fig)
     saved.append(str(p4.relative_to(root)))
 
-    # 5. E01: Visual examples of direct cross-split Kaggle duplicates (d <= 2)
+    # 5. E01: Visual examples of upright & H-flip cross-split Kaggle duplicates
     example_rows: list[tuple[str, str, str]] = []
     seen_labels: set[str] = set()
     for i, j, d in sorted(kag_pairs_max, key=lambda x: x[2]):
@@ -344,11 +398,23 @@ def _plot_eda_and_leakage(
             continue
         tr_row, te_row = (ri, rj) if str(ri["orig_split"]) == "Training" else (rj, ri)
         example_rows.append(
-            (str(tr_row["path"]), str(te_row["path"]), f"Kaggle Train/Test (d={d})\n{tr_row['label']}")
+            (str(tr_row["path"]), str(te_row["path"]), f"Upright Twin (d={d})\n{tr_row['label']}")
         )
         seen_labels.add(lbl_i)
-        if len(example_rows) >= 3:
+        if len(example_rows) >= 2:
             break
+
+    for i, j, d in sorted(kag_hflip_pairs, key=lambda x: x[2]):
+        if d > 2:
+            break
+        ri, rj = kag_df.iloc[i], kag_df.iloc[j]
+        if str(ri["orig_split"]) == str(rj["orig_split"]) or str(ri["label"]) != str(rj["label"]):
+            continue
+        tr_row, te_row = (ri, rj) if str(ri["orig_split"]) == "Training" else (rj, ri)
+        example_rows.append(
+            (str(tr_row["path"]), str(te_row["path"]), f"H-Flip Twin (d={d})\n{tr_row['label']}")
+        )
+        break
 
     if example_rows:
         fig, axes = plt.subplots(len(example_rows), 2, figsize=(7, 3.2 * len(example_rows)))
@@ -365,7 +431,7 @@ def _plot_eda_and_leakage(
                 axes_grid[row_idx, col_idx].set_yticks([])
                 axes_grid[row_idx, col_idx].set_xlabel(Path(rel_p).name, fontsize=8)
             axes_grid[row_idx, 0].set_ylabel(title, fontsize=9)
-        fig.suptitle("Verified Kaggle Cross-Split Duplicate Examples", fontsize=11)
+        fig.suptitle("Verified Kaggle Cross-Split Upright & H-Flip Duplicates", fontsize=11)
         plt.tight_layout()
         p5 = figures_dir / "e01_duplicate_examples.png"
         fig.savefig(p5, dpi=150, bbox_inches="tight")
@@ -376,7 +442,7 @@ def _plot_eda_and_leakage(
 
 
 def run_audit(config_path: str | Path = "configs/audit.yaml") -> dict[str, Any]:
-    """Execute Experiment E01 duplicate and leakage audit on Kaggle Brain Tumor MRI."""
+    """Execute Experiment E01 orientation-invariant duplicate and leakage audit on Kaggle."""
     cfg = load_config(config_path)
     root = get_project_root()
 
@@ -390,8 +456,9 @@ def run_audit(config_path: str | Path = "configs/audit.yaml") -> dict[str, Any]:
     stats_df = pd.read_csv(stats_path)
     dataset_card = read_json(card_path)
 
+    detail_cols = [c for c in ["image_id", "decoded_sha256", "phash_hflip", "phash_vflip", "phash_rot180", "quality_flags"] if c in details_df.columns]
     merged = manifest_df.merge(
-        cast(pd.DataFrame, details_df[["image_id", "decoded_sha256", "quality_flags"]]),
+        cast(pd.DataFrame, details_df[detail_cols]),
         on="image_id",
         how="left",
     )
@@ -402,58 +469,48 @@ def run_audit(config_path: str | Path = "configs/audit.yaml") -> dict[str, Any]:
     max_t = max(thresholds)
 
     kag_df = cast(pd.DataFrame, valid.loc[valid["dataset"] == "kaggle"].copy()).reset_index(drop=True)
-    kag_pairs_max = find_near_dup_pairs(cast(pd.Series, kag_df["phash"]).tolist(), max_t)
+    sha_list = cast(pd.Series, kag_df["sha256"]).tolist()
+    dec_list = cast(pd.Series, kag_df["decoded_sha256"]).tolist()
+    up_list = cast(pd.Series, kag_df["phash"]).tolist()
+    hf_list = cast(pd.Series, kag_df["phash_hflip"]).tolist()
+    vf_list = cast(pd.Series, kag_df["phash_vflip"]).tolist()
+    r180_list = cast(pd.Series, kag_df["phash_rot180"]).tolist()
+
+    kag_pairs_max = find_near_dup_pairs(up_list, max_t)
+    hflip_pairs_max = find_bipartite_near_dup_pairs(hf_list, up_list, max_t)
+    orient_pairs_max = (
+        hflip_pairs_max
+        + find_bipartite_near_dup_pairs(vf_list, up_list, max_t)
+        + find_bipartite_near_dup_pairs(r180_list, up_list, max_t)
+    )
 
     sweep_rows: list[dict[str, Any]] = []
-    comp_sha = build_duplicate_components(
-        cast(pd.Series, kag_df["sha256"]).tolist(),
-        [""] * len(kag_df),
-        cast(pd.Series, kag_df["phash"]).tolist(),
-        phash_threshold=None,
-    )
-    sweep_rows.append(
-        {
-            "dataset": "kaggle",
-            "method": "exact_file_sha256",
-            "threshold": 0,
-            **_summarize_clusters(kag_df, comp_sha, check_split=True),
-        }
-    )
+    comp_sha = build_duplicate_components(sha_list, [""] * len(kag_df), up_list, phash_threshold=None)
+    sweep_rows.append({"dataset": "kaggle", "method": "exact_file_sha256", "threshold": 0, **_summarize_clusters(kag_df, comp_sha, check_split=True)})
 
-    comp_dec = build_duplicate_components(
-        cast(pd.Series, kag_df["sha256"]).tolist(),
-        cast(pd.Series, kag_df["decoded_sha256"]).tolist(),
-        cast(pd.Series, kag_df["phash"]).tolist(),
-        phash_threshold=None,
-    )
-    sweep_rows.append(
-        {
-            "dataset": "kaggle",
-            "method": "exact_file_or_decoded_sha256",
-            "threshold": 0,
-            **_summarize_clusters(kag_df, comp_dec, check_split=True),
-        }
-    )
+    comp_dec = build_duplicate_components(sha_list, dec_list, up_list, phash_threshold=None)
+    sweep_rows.append({"dataset": "kaggle", "method": "exact_file_or_decoded_sha256", "threshold": 0, **_summarize_clusters(kag_df, comp_dec, check_split=True)})
+
+    for t in thresholds:
+        comp_t = build_duplicate_components(sha_list, dec_list, up_list, phash_threshold=t, precomputed_pairs=kag_pairs_max)
+        sweep_rows.append({"dataset": "kaggle", "method": f"phash_T{t}_plus_exact", "threshold": t, **_summarize_clusters(kag_df, comp_t, check_split=True)})
 
     primary_kag_comp: list[int] | None = None
     for t in thresholds:
-        comp_t = build_duplicate_components(
-            cast(pd.Series, kag_df["sha256"]).tolist(),
-            cast(pd.Series, kag_df["decoded_sha256"]).tolist(),
-            cast(pd.Series, kag_df["phash"]).tolist(),
+        comp_orient = build_orientation_invariant_components(
+            sha_list,
+            dec_list,
+            up_list,
+            hf_list,
+            vf_list,
+            r180_list,
             phash_threshold=t,
-            precomputed_pairs=kag_pairs_max,
+            precomputed_upright_pairs=kag_pairs_max,
+            precomputed_orient_pairs=orient_pairs_max,
         )
         if t == primary_t:
-            primary_kag_comp = comp_t
-        sweep_rows.append(
-            {
-                "dataset": "kaggle",
-                "method": f"phash_T{t}_plus_exact",
-                "threshold": t,
-                **_summarize_clusters(kag_df, comp_t, check_split=True),
-            }
-        )
+            primary_kag_comp = comp_orient
+        sweep_rows.append({"dataset": "kaggle", "method": f"orient_phash_T{t}_plus_exact", "threshold": t, **_summarize_clusters(kag_df, comp_orient, check_split=True)})
 
     assert primary_kag_comp is not None
     comp_remap: dict[int, str] = {}
@@ -530,7 +587,7 @@ def run_audit(config_path: str | Path = "configs/audit.yaml") -> dict[str, Any]:
         if has_conflict:
             conflict_rows.append(
                 {
-                    "scope": "kaggle_within",
+                    "scope": "kaggle_within_orient",
                     "group_id": gid,
                     "size": int(len(grp)),
                     "labels": "|".join(labels),
@@ -567,19 +624,20 @@ def run_audit(config_path: str | Path = "configs/audit.yaml") -> dict[str, Any]:
         class_leak_df=class_leak_df,
         kag_df=kag_df,
         kag_pairs_max=kag_pairs_max,
+        kag_hflip_pairs=hflip_pairs_max,
         primary_t=primary_t,
         figures_dir=figures_dir,
         root=root,
     )
 
-    kag_primary_row = cast(
-        pd.DataFrame, sweep_df.loc[(sweep_df["dataset"] == "kaggle") & (sweep_df["threshold"] == primary_t)]
+    kag_up_row = cast(
+        pd.DataFrame, sweep_df.loc[sweep_df["method"] == f"phash_T{primary_t}_plus_exact"]
     ).iloc[0].to_dict()
-    kag_t6_row = cast(
-        pd.DataFrame, sweep_df.loc[(sweep_df["dataset"] == "kaggle") & (sweep_df["threshold"] == 6)]
+    kag_orient_row = cast(
+        pd.DataFrame, sweep_df.loc[sweep_df["method"] == f"orient_phash_T{primary_t}_plus_exact"]
     ).iloc[0].to_dict()
     kag_exact_row = cast(
-        pd.DataFrame, sweep_df.loc[(sweep_df["dataset"] == "kaggle") & (sweep_df["method"] == "exact_file_or_decoded_sha256")]
+        pd.DataFrame, sweep_df.loc[sweep_df["method"] == "exact_file_or_decoded_sha256"]
     ).iloc[0].to_dict()
 
     dataset_summary = {
@@ -588,8 +646,8 @@ def run_audit(config_path: str | Path = "configs/audit.yaml") -> dict[str, Any]:
         "leakage_audit_e01": {
             "primary_phash_threshold": primary_t,
             "kaggle_exact": kag_exact_row,
-            "kaggle_primary": kag_primary_row,
-            "kaggle_T6": kag_t6_row,
+            "kaggle_upright_primary": kag_up_row,
+            "kaggle_primary": kag_orient_row,
             "kaggle_cross_split_by_class": class_leak_df.to_dict(orient="records"),
             "n_label_conflicts": int(len(conflicts_df)),
         },
@@ -599,23 +657,23 @@ def run_audit(config_path: str | Path = "configs/audit.yaml") -> dict[str, Any]:
 
     env = get_env_metadata()
     md_lines = [
-        "# Experiment E01 — Kaggle Duplicate & Leakage Audit Report",
+        "# Experiment E01 — Kaggle Orientation-Invariant Duplicate & Leakage Audit Report",
         "",
         "> **Research prototype — not for clinical use.** All figures below were computed directly from the Kaggle Brain Tumor MRI dataset via `src/data/inventory.py` and `src/data/deduplication.py`.",
         "",
         f"- **Python / Environment:** Python `{env['python_version']}`, NumPy `{env['numpy_version']}`, git `{env['git_commit']}`",
-        f"- **Primary Near-Duplicate Criterion:** Exact file SHA-256 OR exact decoded 256×256 grayscale SHA-256 OR 64-bit pHash Hamming distance ≤ `{primary_t}` (union-find connected components; selected after sweeping `T ∈ {{2, 4, 6, 8, 10}}` because `T=6` causes transitive chaining up to cluster size {int(kag_t6_row['max_cluster_size'])} with {int(kag_t6_row['n_label_conflict_clusters'])} label conflicts).",
+        f"- **Primary Orientation-Invariant Criterion (`T = {primary_t}`):** Exact file SHA-256 OR exact decoded 256×256 grayscale SHA-256 OR 64-bit pHash Hamming distance ≤ `{primary_t}` across **upright, horizontal-flip, vertical-flip, and 180°-rotated** orientations.",
         "",
         "## 1. Verified Kaggle Dataset Counts & Quality Audit",
         "",
         f"- **Kaggle Brain Tumor MRI (Nickparvar v2):** `{dataset_card['kaggle']['total_images']}` images (`Training={dataset_card['kaggle']['split_counts'].get('Training', 0)}`, `Testing={dataset_card['kaggle']['split_counts'].get('Testing', 0)}`). Corrupt: `{dataset_card['kaggle']['corrupt_count']}`. Unique dimensions: `{dataset_card['kaggle']['unique_dimensions_count']}`. Quality flags: `{dataset_card['kaggle']['quality_flag_counts']}`.",
         "",
-        "## 2. Kaggle Official Split Cross-Leakage & pHash Sensitivity Sweep",
+        "## 2. Official Split Cross-Leakage: Upright vs Orientation-Invariant",
         "",
-        f"At primary threshold **T = {primary_t}**, Kaggle contains **{int(kag_primary_row['n_dup_clusters'])}** duplicate clusters covering **{int(kag_primary_row['n_images_in_dup_clusters'])}** images (**{int(kag_primary_row['n_redundant_images'])}** redundant images; **{int(kag_primary_row['n_unique_groups'])}** unique groups from 7,200 images; max cluster size **{int(kag_primary_row['max_cluster_size'])}**).",
-        f"Crucially, **{int(kag_primary_row['n_cross_split_clusters'])}** duplicate clusters span the official `Training` and `Testing` folders: **{int(kag_primary_row['n_test_with_train_twin'])} / {int(kag_primary_row['n_test_total'])} ({kag_primary_row['pct_test_with_train_twin']:.2f}%)** of official `Testing` images have at least one duplicate or near-duplicate twin in `Training`.",
+        f"- **Upright-only (`T = {primary_t}`):** `{int(kag_up_row['n_unique_groups'])}` groups, **{int(kag_up_row['n_test_with_train_twin'])} / 1,600 ({kag_up_row['pct_test_with_train_twin']:.2f}%)** official `Testing` images match `Training`.",
+        f"- **Orientation-invariant (`T = {primary_t}`, including H-Flip/V-Flip/Rot180):** **{int(kag_orient_row['n_unique_groups'])}** unique clusters (`{int(kag_orient_row['n_dup_clusters'])}` duplicate clusters covering `{int(kag_orient_row['n_images_in_dup_clusters'])}` images, `{int(kag_orient_row['n_redundant_images'])}` redundant copies), with **{int(kag_orient_row['n_test_with_train_twin'])} / 1,600 ({kag_orient_row['pct_test_with_train_twin']:.2f}%)** official `Testing` images leaked from `Training`!",
         "",
-        "### pHash Threshold Sensitivity (Kaggle)",
+        "### pHash Threshold Sensitivity (Upright & Orientation-Invariant)",
         "",
         "| Dataset | Method | Threshold | Unique Groups | Dup Clusters | Images in Clusters | Redundant Images | Cross-Split Clusters | Test w/ Train Twin (%) |",
         "|---|---|---:|---:|---:|---:|---:|---:|---:|",
@@ -630,7 +688,7 @@ def run_audit(config_path: str | Path = "configs/audit.yaml") -> dict[str, Any]:
     md_lines.extend(
         [
             "",
-            f"### Official Kaggle Cross-Split Leakage by Class (T = {primary_t})",
+            f"### Official Kaggle Cross-Split Leakage by Class (Orientation-Invariant T = {primary_t})",
             "",
             "| Class | Testing Total | Testing w/ Training Twin | % Leaked | Training w/ Testing Twin |",
             "|---|---:|---:|---:|---:|",
@@ -644,14 +702,14 @@ def run_audit(config_path: str | Path = "configs/audit.yaml") -> dict[str, Any]:
     md_lines.extend(
         [
             "",
-            "## 3. Within-Kaggle Label Conflicts",
+            "## 3. Within-Kaggle Label Conflicts & Unique Leak-Free Split",
             "",
-            f"- **Label-conflict duplicate clusters at T = {primary_t}:** `{len(conflicts_df)}` clusters (saved to `data/manifests/label_conflicts.csv`).",
-            "- Using normalized pixel Pearson correlation (`r >= 0.90`), `src/data/kaggle_clean.py` identified and removed `13` verified cross-class duplicate images (`3` clusters) into `data/manifests/splits_kaggle_grouped_clean.csv` (`7,187` rows).",
+            f"- **Label-conflict duplicate clusters at orientation-invariant T = {primary_t}:** `{len(conflicts_df)}` clusters (saved to `data/manifests/label_conflicts.csv`).",
+            "- Using orientation-invariant normalized Pearson correlation (`r >= 0.90`), `src/data/kaggle_clean.py` removes verified cross-class duplicate clusters and freezes `data/manifests/splits_kaggle_unique_clean.csv` (1 canonical image per unique cluster -> 0% upright/flip/rot180 leakage across train/val/test).",
             "",
             "## 4. Limitations & Notes",
             "",
-            "- Deduplicating Kaggle removes detectable exact/near-duplicate leakage, **not** unknown patient-level overlap (Kaggle has no patient IDs).",
+            "- Deduplicating Kaggle removes detectable exact, resized, flipped, and 180°-rotated duplicates, **not** unknown patient-level slice adjacency (Kaggle provides no `patient_id`).",
             "- Generated figures: " + ", ".join(f"`{f}`" for f in saved_figs),
         ]
     )
@@ -659,16 +717,16 @@ def run_audit(config_path: str | Path = "configs/audit.yaml") -> dict[str, Any]:
     report_out.write_text("\n".join(md_lines) + "\n", encoding="utf-8")
     print(f"E01 Audit complete -> {report_out}")
     print(
-        f"Kaggle T={primary_t}: {int(kag_primary_row['n_unique_groups'])} groups, "
-        f"{int(kag_primary_row['n_test_with_train_twin'])}/{int(kag_primary_row['n_test_total'])} "
-        f"({kag_primary_row['pct_test_with_train_twin']:.2f}%) official test images leaked"
+        f"Kaggle Orient-Inv T={primary_t}: {int(kag_orient_row['n_unique_groups'])} groups, "
+        f"{int(kag_orient_row['n_test_with_train_twin'])}/{int(kag_orient_row['n_test_total'])} "
+        f"({kag_orient_row['pct_test_with_train_twin']:.2f}%) official test images leaked"
     )
     print(f"Label conflicts at T={primary_t}: {len(conflicts_df)}")
     return dataset_summary
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run duplicate and leakage audit (Experiment E01 — Kaggle).")
+    parser = argparse.ArgumentParser(description="Run orientation-invariant duplicate & leakage audit (E01 — Kaggle).")
     parser.add_argument("--config", default="configs/audit.yaml", help="Path to audit config YAML.")
     args = parser.parse_args()
     run_audit(args.config)

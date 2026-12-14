@@ -1,4 +1,4 @@
-"""Remove verified cross-class duplicate images from Kaggle and freeze clean split manifests."""
+"""Remove verified orientation-invariant cross-class duplicates and freeze 100% leak-free Kaggle splits."""
 
 from __future__ import annotations
 
@@ -11,11 +11,7 @@ import pandas as pd
 from PIL import Image
 
 from src.data.preprocessing import get_or_compute_norm_stats
-from src.data.splitting import (
-    assert_no_group_overlap,
-    make_kaggle_official_clean_split,
-    make_single_holdout_split,
-)
+from src.data.splitting import assert_no_group_overlap, make_single_holdout_split
 from src.utils.config import get_project_root, load_config, resolve_path
 from src.utils.io import ensure_dir, sha256_file, write_json
 
@@ -38,29 +34,39 @@ def _load_normalized_gray(path: Path, size: tuple[int, int] = (256, 256)) -> np.
 
 
 def _max_cross_class_pearson(group_rows: pd.DataFrame, root: Path) -> float:
-    """Compute maximum pairwise Pearson correlation across different labels inside a group."""
+    """Compute max pairwise Pearson correlation across {orig, hflip, vflip, rot180} for different labels."""
     arrays: list[np.ndarray] = []
     labels: list[str] = []
     for row in group_rows.to_dict(orient="records"):
         img_path = resolve_path(str(row["path"]), root)
-        arrays.append(_load_normalized_gray(img_path).ravel())
+        arrays.append(_load_normalized_gray(img_path))
         labels.append(str(row["label"]))
 
     max_r = -1.0
     n = len(arrays)
     for i in range(n):
+        a = arrays[i].ravel()
+        sa = float(a.std())
+        if sa <= 1e-8:
+            continue
         for j in range(i + 1, n):
             if labels[i] == labels[j]:
                 continue
-            a = arrays[i]
-            b = arrays[j]
-            sa = float(a.std())
-            sb = float(b.std())
-            if sa <= 1e-8 or sb <= 1e-8:
-                continue
-            r = float(np.corrcoef(a, b)[0, 1])
-            if np.isfinite(r) and r > max_r:
-                max_r = r
+            arr_j = arrays[j]
+            variants = (
+                arr_j,
+                arr_j[:, ::-1],
+                arr_j[::-1, :],
+                arr_j[::-1, ::-1],
+            )
+            for v in variants:
+                b = v.ravel()
+                sb = float(b.std())
+                if sb <= 1e-8:
+                    continue
+                r = float(np.corrcoef(a, b)[0, 1])
+                if np.isfinite(r) and r > max_r:
+                    max_r = r
     return max_r
 
 
@@ -70,7 +76,7 @@ def find_verified_cross_class_duplicates(
     root: Path,
     pearson_threshold: float = 0.90,
 ) -> pd.DataFrame:
-    """Identify Kaggle images in near-duplicate groups verified to span >1 class."""
+    """Identify Kaggle images in orientation-invariant near-duplicate groups spanning >1 class."""
     kag_conflicts = cast(
         pd.DataFrame,
         dup_groups_df.loc[
@@ -92,7 +98,7 @@ def find_verified_cross_class_duplicates(
         if max_r >= float(pearson_threshold):
             rec = grp_rows[["image_id", "label", "orig_split", "group_id"]].copy()
             rec["max_cross_class_pearson_r"] = round(max_r, 6)
-            rec["reason"] = f"cross_class_near_duplicate_pearson_r>={pearson_threshold:.2f}"
+            rec["reason"] = f"cross_class_orient_duplicate_pearson_r>={pearson_threshold:.2f}"
             removed_frames.append(cast(pd.DataFrame, rec))
 
     if not removed_frames:
@@ -115,18 +121,18 @@ def generate_kaggle_clean_splits(
     pearson_threshold: float = 0.90,
     force_regenerate: bool = False,
 ) -> dict[str, Any]:
-    """Remove verified Kaggle cross-class duplicates and freeze clean Kaggle splits."""
+    """Remove verified cross-class duplicates and freeze 100% leak-free Kaggle splits."""
     cfg = load_config(config_path)
     root = get_project_root()
     seed = int(cfg["primary_seed"])
 
     manifests_dir = ensure_dir(resolve_path(cfg["paths"]["manifests_dir"], root))
+    unique_out = manifests_dir / "splits_kaggle_unique_clean.csv"
     grouped_out = manifests_dir / "splits_kaggle_grouped_clean.csv"
-    official_out = manifests_dir / "splits_kaggle_official_clean_nocc.csv"
     hashes_out = manifests_dir / "splits_kaggle_clean_hashes.json"
     removed_out = manifests_dir / "kaggle_cross_class_removed.csv"
 
-    existing = [p.name for p in (grouped_out, official_out) if p.exists()]
+    existing = [p.name for p in (unique_out, grouped_out) if p.exists()]
     if existing and not force_regenerate:
         raise FileExistsError(
             f"Clean Kaggle split files already exist ({existing}). "
@@ -156,6 +162,22 @@ def generate_kaggle_clean_splits(
         ].copy(),
     ).reset_index(drop=True)
 
+    # 1. Primary 100%-leak-free split: 1 canonical highest-resolution image per orientation-invariant cluster
+    kag_clean_df["area"] = kag_clean_df["width"].astype(int) * kag_clean_df["height"].astype(int)
+    kag_unique_df = (
+        kag_clean_df.sort_values(["group_id", "area", "image_id"], ascending=[True, False, True])
+        .drop_duplicates("group_id")
+        .reset_index(drop=True)
+    )
+    kag_unique_clean = make_single_holdout_split(
+        kag_unique_df,
+        n_splits=7,
+        seed=seed,
+        group_col=None,
+        fold_id=0,
+    )
+
+    # 2. Full grouped split (keeps all same-cluster copies together inside one partition)
     kag_grouped_clean = make_single_holdout_split(
         kag_clean_df,
         n_splits=7,
@@ -163,49 +185,43 @@ def generate_kaggle_clean_splits(
         group_col="group_id",
         fold_id=0,
     )
-    kag_official_clean, _ = make_kaggle_official_clean_split(
-        kag_clean_df,
-        seed=seed,
-        n_train_val_folds=7,
-    )
 
-    for sp_df in (kag_grouped_clean, kag_official_clean):
+    for sp_df, base_df in ((kag_unique_clean, kag_unique_df), (kag_grouped_clean, kag_clean_df)):
         merged = sp_df.merge(
-            cast(pd.DataFrame, kag_clean_df[["image_id", "group_id"]]),
+            cast(pd.DataFrame, base_df[["image_id", "group_id"]]),
             on="image_id",
             how="left",
         )
         assert_no_group_overlap(merged, split_col="split", group_col="group_id")
 
     removed_df.to_csv(removed_out, index=False)
+    kag_unique_clean.to_csv(unique_out, index=False)
     kag_grouped_clean.to_csv(grouped_out, index=False)
-    kag_official_clean.to_csv(official_out, index=False)
 
     hashes = {
+        unique_out.name: sha256_file(unique_out),
         grouped_out.name: sha256_file(grouped_out),
-        official_out.name: sha256_file(official_out),
     }
     write_json(hashes, hashes_out)
 
-    # Precompute train-only normalization stats for both new split manifests
     cnn_cfg_path = root / "configs/cnn.yaml"
     cfg_for_stats = str(cnn_cfg_path if cnn_cfg_path.exists() else config_path)
     stats = {
+        unique_out.name: get_or_compute_norm_stats(unique_out, fold=0, config_path=cfg_for_stats),
         grouped_out.name: get_or_compute_norm_stats(grouped_out, fold=0, config_path=cfg_for_stats),
-        official_out.name: get_or_compute_norm_stats(official_out, fold=0, config_path=cfg_for_stats),
     }
 
     print(
         f"Removed {len(removed_df)} verified cross-class duplicate images "
         f"({removed_df['group_id'].nunique()} groups) -> {removed_out}"
     )
+    print(f"Wrote {unique_out} ({len(kag_unique_clean)} rows)")
     print(f"Wrote {grouped_out} ({len(kag_grouped_clean)} rows)")
-    print(f"Wrote {official_out} ({len(kag_official_clean)} rows)")
     print(f"Froze hashes -> {hashes_out}")
     return {
         "removed_count": int(len(removed_df)),
+        "unique_clean_count": int(len(kag_unique_clean)),
         "grouped_clean_count": int(len(kag_grouped_clean)),
-        "official_clean_nocc_count": int(len(kag_official_clean)),
         "hashes": hashes,
         "norm_stats": stats,
     }
@@ -213,14 +229,14 @@ def generate_kaggle_clean_splits(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Remove verified cross-class duplicates from Kaggle and freeze clean splits."
+        description="Remove verified cross-class duplicates from Kaggle and freeze leak-free splits."
     )
     parser.add_argument("--config", default="configs/audit.yaml", help="Audit config YAML path.")
     parser.add_argument(
         "--pearson-threshold",
         type=float,
         default=0.90,
-        help="Minimum cross-class Pearson correlation to treat a conflict group as duplicate.",
+        help="Minimum orientation-invariant cross-class Pearson correlation for duplicate conflict removal.",
     )
     parser.add_argument(
         "--force-regenerate",

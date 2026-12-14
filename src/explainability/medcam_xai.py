@@ -267,7 +267,7 @@ def main() -> None:
     parser.add_argument("--model", required=True, help="Model name.")
     parser.add_argument(
         "--split-file",
-        default="data/manifests/splits_kaggle_grouped_clean.csv",
+        default="data/manifests/splits_kaggle_unique_clean.csv",
         help="Frozen split CSV path.",
     )
     parser.add_argument("--split", default="test", choices=["train", "val", "test"])
