@@ -1,4 +1,4 @@
-"""Unit tests verifying frozen split integrity and zero patient/group leakage."""
+"""Unit tests verifying frozen Kaggle split integrity and zero group leakage."""
 
 from __future__ import annotations
 
@@ -33,25 +33,22 @@ def test_frozen_split_hashes_match() -> None:
 
 
 @pytest.mark.parametrize(
-    "fname,dataset,group_cols",
+    "fname,group_cols",
     [
-        ("splits_figshare_patient.csv", "figshare", ["patient_id", "group_id"]),
-        ("splits_figshare_patient_demo.csv", "figshare", ["patient_id", "group_id"]),
-        ("splits_kaggle_grouped.csv", "kaggle", ["group_id"]),
-        ("splits_kaggle_official.csv", "kaggle", ["group_id"]),
+        ("splits_kaggle_grouped.csv", ["group_id"]),
+        ("splits_kaggle_official.csv", ["group_id"]),
     ],
 )
-def test_zero_group_and_patient_overlap(fname: str, dataset: str, group_cols: list[str]) -> None:
+def test_zero_group_overlap(fname: str, group_cols: list[str]) -> None:
     root, manifest, _ = _manifest_and_hashes()
     sp = pd.read_csv(root / "data/manifests" / fname)
-    sub = cast(pd.DataFrame, manifest.loc[manifest["dataset"] == dataset, ["image_id", "label", "patient_id", "group_id", "orig_split"]])
+    sub = cast(pd.DataFrame, manifest.loc[manifest["dataset"] == "kaggle", ["image_id", "label", "group_id", "orig_split"]])
     merged = sp.merge(sub, on="image_id", how="left")
 
     assert bool(merged["label"].notna().all()), f"Unmatched image_id in {fname}"
     for gcol in group_cols:
         assert_no_group_overlap(merged, split_col="split", group_col=gcol)
 
-    # Check each fold has unique image_ids and all classes in train/val/test
     n_classes = int(cast(pd.Series, sub["label"]).nunique())
     for fold_id, fold_df in merged.groupby("fold"):
         assert cast(pd.Series, fold_df["image_id"]).is_unique, f"Duplicate image_id in {fname} fold {fold_id}"

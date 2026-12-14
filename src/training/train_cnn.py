@@ -164,7 +164,7 @@ def run_epoch(
 
 def _derive_split_tag(split_file: str | Path) -> str:
     stem = Path(split_file).stem
-    for prefix in ("splits_figshare_", "splits_kaggle_", "splits_"):
+    for prefix in ("splits_kaggle_", "splits_"):
         if stem.startswith(prefix):
             return stem[len(prefix) :]
     return stem
@@ -237,8 +237,8 @@ def run_overfit_check(
 
 def train_and_evaluate(
     config_path: str | Path = "configs/cnn.yaml",
-    dataset_name: str = "figshare",
-    split_file: str | Path = "data/manifests/splits_figshare_patient_demo.csv",
+    dataset_name: str = "kaggle",
+    split_file: str | Path = "data/manifests/splits_kaggle_grouped_clean.csv",
     fold: int = 0,
     seed: int = 42,
     max_epochs_override: int | None = None,
@@ -293,14 +293,8 @@ def train_and_evaluate(
     train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, num_workers=num_workers)
     val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, num_workers=num_workers)
 
-    # Class weights computed strictly from training split labels only
+    # Training-only statistics metadata (no class weighting needed on balanced Kaggle)
     class_weights_list: list[float] | None = None
-    weight_tensor: torch.Tensor | None = None
-    if dataset_name == "figshare" and bool(tcfg.get("use_class_weights_figshare", True)):
-        counts = np.bincount(np.asarray(train_ds.label_ids), minlength=num_classes).astype(np.float64)
-        weights = counts.sum() / (num_classes * np.maximum(counts, 1.0))
-        class_weights_list = [float(w) for w in weights]
-        weight_tensor = torch.tensor(weights, dtype=torch.float32, device=device)
 
     model = build_custom_cnn(
         num_classes=num_classes,
@@ -310,7 +304,7 @@ def train_and_evaluate(
         dropout=float(mcfg["dropout"]),
     ).to(device)
 
-    loss_fn = nn.CrossEntropyLoss(weight=weight_tensor)
+    loss_fn = nn.CrossEntropyLoss()
     optimizer = torch.optim.AdamW(
         model.parameters(),
         lr=float(tcfg["lr"]),
@@ -449,8 +443,8 @@ def train_and_evaluate(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Train and evaluate Custom CNN on BrainScan AI.")
     parser.add_argument("--config", default="configs/cnn.yaml")
-    parser.add_argument("--dataset", choices=["figshare", "kaggle"], required=True)
-    parser.add_argument("--split-file", required=True)
+    parser.add_argument("--dataset", choices=["kaggle"], default="kaggle")
+    parser.add_argument("--split-file", default="data/manifests/splits_kaggle_grouped_clean.csv")
     parser.add_argument("--fold", type=int, default=0)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--epochs", type=int, default=None, help="Optional max_epochs override.")

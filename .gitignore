@@ -17,7 +17,6 @@ __pycache__/
 # Raw data, processed caches, checkpoints & reports (do not commit raw data or PDFs)
 /data/raw/
 /data/processed/
-FigShare_Dataset/
 Kaggle_Dataset/
 /checkpoints/
 *.pt

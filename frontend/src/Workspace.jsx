@@ -10,14 +10,18 @@ const tabs = [
 ];
 
 const models = [
-  { name: 'Custom CNN', role: 'Baseline', description: 'Single-channel convolutional network trained on MRI slices.' },
-  { name: 'ResNet18', role: 'Transfer learning', description: 'ImageNet-pretrained residual network fine-tuned for MRI classification.' },
-  { name: 'MobileNetV2', role: 'Lightweight transfer learning', description: 'Compact pretrained network for accuracy and inference-cost comparisons.' },
+  { name: 'Custom CNN', role: 'Baseline', description: '4-stage single-channel convolutional network trained from scratch on Kaggle MRI slices.' },
+  { name: 'ResNet18', role: 'Transfer learning', description: 'ImageNet-pretrained residual network fine-tuned for 4-class Kaggle MRI classification.' },
+  { name: 'MobileNetV2', role: 'Lightweight transfer learning', description: 'Compact pretrained convolutional network for accuracy and latency comparisons.' },
+  { name: 'ConvNeXt V2-Tiny', role: 'Modern ConvNet', description: 'Global Response Normalization (GRN) convolutional architecture suited for MedCAM explainability.' },
+  { name: 'MedViT V2', role: 'Medical hybrid Transformer', description: 'KAN-integrated hierarchical CNN/Transformer with Dilated Neighborhood Attention.' },
+  { name: 'MobileNetV4-Conv-Medium', role: 'Efficient modern ConvNet', description: 'High-accuracy, low-latency architecture benchmarked with MedCAM explanations.' },
+  { name: 'DINOv3 ConvNeXt-Tiny', role: 'Foundation backbone', description: 'Self-supervised DINOv3 vision foundation backbone adapted for brain MRI.' },
 ];
 
 const datasets = [
-  { name: 'Figshare', track: 'Three-class track', classes: ['Glioma', 'Meningioma', 'Pituitary'], detail: 'Patient-level splits keep slices from the same patient together. Tumour masks support the Grad-CAM overlap study.' },
-  { name: 'Kaggle', track: 'Four-class track', classes: ['Glioma', 'Meningioma', 'Pituitary', 'No tumour'], detail: 'Duplicate groups keep exact and near-duplicate images together. Patient IDs are unavailable for this track.' },
+  { name: 'Kaggle Cleaned (Primary)', track: 'Four-class duplicate-grouped split (7,187 images)', classes: ['Glioma', 'Meningioma', 'Pituitary', 'No tumour'], detail: 'Duplicate clusters keep exact and near-duplicate images together across splits, with 13 cross-class duplicate images removed.' },
+  { name: 'Kaggle Official Clean Test', track: 'Four-class official split (6,481 images)', classes: ['Glioma', 'Meningioma', 'Pituitary', 'No tumour'], detail: 'Excludes official Testing images whose exact or near-duplicate twins appear in Training, plus verified cross-class duplicates.' },
 ];
 
 function Analysis({ sample, setSample }) {

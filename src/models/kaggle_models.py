@@ -1,7 +1,9 @@
-"""Unified model factory for modern Kaggle Brain MRI architectures.
+"""Unified model factory for all 7 Kaggle Brain MRI architectures.
 
-Does not alter existing baseline/CustomCNN definitions in `src/models/cnn.py`.
 Supports:
+  - cnn (4-stage CustomCNN baseline)
+  - resnet18 (ImageNet-pretrained ResNet18)
+  - mobilenetv2 (ImageNet-pretrained MobileNetV2)
   - convnextv2_tiny (ConvNeXt V2-Tiny with Global Response Normalization)
   - medvit_v2 (MedViT V2 with KAN blocks & Dilated Neighborhood Attention)
   - mobilenetv4_conv_medium (MobileNetV4-Conv-Medium)
@@ -17,7 +19,9 @@ from typing import Any
 import timm
 import torch
 import torch.nn as nn
+from torchvision import models as tv_models
 
+from src.models.cnn import build_custom_cnn
 from src.models.medvit_v2 import build_medvit_v2
 
 
@@ -35,6 +39,30 @@ class KaggleModelSpec:
 
 
 KAGGLE_MODEL_SPECS: dict[str, KaggleModelSpec] = {
+    "cnn": KaggleModelSpec(
+        name="cnn",
+        family="cnn",
+        timm_name=None,
+        fallback_timm_name=None,
+        default_cam_layer="blocks.3.conv",
+        classifier_prefixes=("head.",),
+    ),
+    "resnet18": KaggleModelSpec(
+        name="resnet18",
+        family="torchvision",
+        timm_name=None,
+        fallback_timm_name=None,
+        default_cam_layer="layer4",
+        classifier_prefixes=("fc.",),
+    ),
+    "mobilenetv2": KaggleModelSpec(
+        name="mobilenetv2",
+        family="torchvision",
+        timm_name=None,
+        fallback_timm_name=None,
+        default_cam_layer="features.18",
+        classifier_prefixes=("classifier.",),
+    ),
     "convnextv2_tiny": KaggleModelSpec(
         name="convnextv2_tiny",
         family="timm",
@@ -96,7 +124,6 @@ def get_classifier_param_names(model: nn.Module, model_name: str) -> set[str]:
     if matched:
         return matched
 
-    # Fallback: identify the last Linear layer parameters if architecture was customized
     last_linear_name: str | None = None
     for mname, mod in model.named_modules():
         if isinstance(mod, nn.Linear):
@@ -147,17 +174,7 @@ def split_backbone_head_params(
 def get_default_cam_layer(model_name: str, model: nn.Module | None = None) -> str:
     """Return and optionally validate the target 4D feature layer for MedCAM."""
     key = model_name.lower().strip()
-    if key == "cnn":
-        # CustomCNN aliases `last_conv_block` to `blocks[-1].conv`; PyTorch deduplicates it to `blocks.3.conv`
-        if model is not None:
-            modules = dict(model.named_modules())
-            if "blocks.3.conv" in modules:
-                return "blocks.3.conv"
-            if "last_conv_block" in modules:
-                return "last_conv_block"
-        return "blocks.3.conv"
-    else:
-        layer_name = _get_spec(key).default_cam_layer
+    layer_name = _get_spec(key).default_cam_layer
 
     if model is not None:
         modules = dict(model.named_modules())
@@ -186,6 +203,34 @@ def _load_checkpoint_weights(model: nn.Module, checkpoint_path: str | Path) -> N
         if k in model_state and model_state[k].shape == v.shape
     }
     model.load_state_dict(filtered, strict=False)
+
+
+def _create_torchvision_model(
+    model_name: str,
+    num_classes: int,
+    in_channels: int,
+    pretrained: bool,
+    dropout: float,
+) -> nn.Module:
+    if in_channels != 3:
+        raise ValueError(f"Torchvision pretrained model '{model_name}' requires in_channels=3, got {in_channels}")
+
+    if model_name == "resnet18":
+        weights = tv_models.ResNet18_Weights.IMAGENET1K_V1 if pretrained else None
+        net = tv_models.resnet18(weights=weights)
+        in_features = int(net.fc.in_features)
+        net.fc = nn.Sequential(nn.Dropout(p=float(dropout)), nn.Linear(in_features, int(num_classes)))  # type: ignore[assignment]
+        return net
+
+    if model_name == "mobilenetv2":
+        weights = tv_models.MobileNet_V2_Weights.IMAGENET1K_V1 if pretrained else None
+        net = tv_models.mobilenet_v2(weights=weights)
+        last_linear = net.classifier[1]
+        in_features = int(last_linear.in_features)  # type: ignore[arg-type]
+        net.classifier = nn.Sequential(nn.Dropout(p=float(dropout)), nn.Linear(in_features, int(num_classes)))
+        return net
+
+    raise ValueError(f"Unsupported torchvision model '{model_name}'")
 
 
 def _create_timm_model(
@@ -239,11 +284,29 @@ def build_kaggle_model(
     checkpoint_path: str | Path | None = None,
     variant: str = "tiny",
 ) -> nn.Module:
-    """Instantiate one of the 4 modern Kaggle architectures returning raw logits."""
+    """Instantiate one of the 7 registered Kaggle architectures returning raw logits."""
     spec = _get_spec(model_name)
 
-    if spec.family == "medvit_v2":
-        model: nn.Module = build_medvit_v2(
+    if spec.family == "cnn":
+        model: nn.Module = build_custom_cnn(
+            num_classes=int(num_classes),
+            in_channels=int(in_channels),
+            dropout=float(dropout),
+        )
+        if checkpoint_path is not None:
+            _load_checkpoint_weights(model, checkpoint_path)
+    elif spec.family == "torchvision":
+        model = _create_torchvision_model(
+            model_name=spec.name,
+            num_classes=int(num_classes),
+            in_channels=int(in_channels),
+            pretrained=bool(pretrained),
+            dropout=float(dropout),
+        )
+        if checkpoint_path is not None:
+            _load_checkpoint_weights(model, checkpoint_path)
+    elif spec.family == "medvit_v2":
+        model = build_medvit_v2(
             variant=variant,
             num_classes=int(num_classes),
             in_channels=int(in_channels),

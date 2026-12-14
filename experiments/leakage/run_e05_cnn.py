@@ -18,8 +18,6 @@ from src.utils.config import get_project_root, load_config, resolve_path
 from src.utils.io import ensure_dir, read_json
 
 E05_RUN_SPECS = [
-    ("figshare", "data/manifests/splits_figshare_patient.csv", "patient", [0, 1, 2, 3, 4]),
-    ("figshare", "data/manifests/splits_figshare_imagelevel.csv", "imagelevel", [0, 1, 2, 3, 4]),
     ("kaggle", "data/manifests/splits_kaggle_grouped.csv", "grouped", [0]),
     ("kaggle", "data/manifests/splits_kaggle_imagelevel.csv", "imagelevel", [0]),
 ]
@@ -89,10 +87,9 @@ def aggregate_e05_results(
     summary_df = pd.DataFrame(summary_rows)
     summary_df.to_csv(tables_dir / "e02_cnn_summary.csv", index=False)
 
-    # Compute E05 inflation delta (imagelevel - patient/grouped) where both exist
+    # Compute E05 inflation delta (imagelevel - grouped) where both exist
     e05_rows: list[dict[str, Any]] = []
     for ds, clean_tag, leaky_tag in [
-        ("figshare", "patient", "imagelevel"),
         ("kaggle", "grouped", "imagelevel"),
     ]:
         c_sub = summary_df[(summary_df["dataset"] == ds) & (summary_df["split_tag"] == clean_tag)]

@@ -15,6 +15,9 @@ from src.utils.config import get_project_root, load_config, resolve_path
 from src.utils.io import ensure_dir, read_json
 
 DEFAULT_CONFIGS: dict[str, str] = {
+    "cnn": "configs/cnn.yaml",
+    "resnet18": "configs/resnet18.yaml",
+    "mobilenetv2": "configs/mobilenetv2.yaml",
     "convnextv2_tiny": "configs/convnextv2_tiny.yaml",
     "medvit_v2": "configs/medvit_v2.yaml",
     "mobilenetv4_conv_medium": "configs/mobilenetv4_conv_medium.yaml",

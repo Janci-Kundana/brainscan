@@ -1,13 +1,14 @@
-# BrainScan AI — Data Engineering, Leakage Audit & Custom CNN
+# BrainScan AI — Kaggle Brain Tumor MRI Classification & MedCAM XAI
 
 > **Research prototype — not for clinical use.** This project is for learning and research only and must never be used for clinical decisions.
 
-## Scope Implemented Here
-This repository includes the **Data & ML Engineering deliverables** from the BrainScan AI Project Guide:
-- **Phase 0–1 (Data & EDA):** Figshare `.mat` conversion to 16-bit PNGs + binary masks (`src/data/convert_figshare.py`), unified inventory and quality checks (`src/data/inventory.py`), verified [dataset_card.json](data/manifests/dataset_card.json), EDA figures, and [notebooks/01_eda.ipynb](notebooks/01_eda.ipynb).
-- **Phase 2 (Experiment E01 — Duplicate & Leakage Audit):** Exact SHA-256, decoded `256x256` grayscale SHA-256, vectorized 64-bit pHash sweep (`T ∈ {2, 4, 6, 8, 10}`), union-find clustering, official Kaggle cross-split leakage, Kaggle-vs-Figshare overlap, label conflict detection (`src/data/deduplication.py`), [leakage_report.md](experiments/leakage/leakage_report.md), and [notebooks/02_leakage_audit.ipynb](notebooks/02_leakage_audit.ipynb).
-- **Phase 3 (Frozen Splits):** Patient-grouped (Figshare), duplicate-grouped (Kaggle), clean official Kaggle test, and image-level control splits (`src/data/splitting.py`) with SHA-256 hashes in [splits_hashes.json](data/manifests/splits_hashes.json) and `pytest` overlap verification (`tests/test_splits.py`).
-- **Phase 4–5 (Preprocessing & Custom CNN):** `224x224` caching, training-only normalization stats, training-only augmentation (`src/data/preprocessing.py`, `src/data/dataset.py`), 4-stage `CustomCNN` (`src/models/cnn.py`, `1,173,411` params for 3 classes / `1,173,668` for 4 classes; `5.78–6.13 ms` MPS / `36.02–37.51 ms` CPU batch-1 latency), YAML-driven trainer (`src/training/train_cnn.py`), and E02/E05 runner (`experiments/leakage/run_e05_cnn.py`).
+## Scope & Pipeline (100% Kaggle Dataset)
+- **Phase 0–1 (Kaggle Inventory & EDA):** Unified inventory and quality audit (`7,200` Kaggle Brain Tumor MRI v2 images across `glioma`, `meningioma`, `notumor`, `pituitary`, `0` corrupt) in `src/data/inventory.py`, [dataset_card.json](data/manifests/dataset_card.json), and [notebooks/01_eda.ipynb](notebooks/01_eda.ipynb).
+- **Phase 2 (Experiment E01 — Kaggle Leakage & Duplicate Audit):** Exact SHA-256, decoded `256x256` grayscale SHA-256, vectorized 64-bit pHash sweep (`T ∈ {2, 4, 6, 8, 10}`), union-find clustering, official `Training`/`Testing` leakage measurement (`44.56%` at `T=4`), and label conflict detection (`src/data/deduplication.py`), [leakage_report.md](experiments/leakage/leakage_report.md), and [notebooks/02_leakage_audit.ipynb](notebooks/02_leakage_audit.ipynb).
+- **Phase 3 (Cross-Class Cleanup & Frozen Splits):** Duplicate-grouped and image-level control splits (`src/data/splitting.py`, [splits_hashes.json](data/manifests/splits_hashes.json)), plus verified removal of `13` cross-class duplicate images (`src/data/kaggle_clean.py`) yielding [splits_kaggle_grouped_clean.csv](data/manifests/splits_kaggle_grouped_clean.csv) (`7,187` rows) and [splits_kaggle_official_clean_nocc.csv](data/manifests/splits_kaggle_official_clean_nocc.csv) (`6,481` rows).
+- **Phase 4–6 (Unified 7-Model Benchmark & MedCAM):** `224x224` caching and training-only normalization (`src/data/preprocessing.py`, `src/data/dataset.py`), unified trainer (`src/training/train_kaggle_models.py`), multi-model benchmark (`experiments/kaggle_models/run_kaggle_benchmark.py`), and MedCAM XAI overlays (`src/explainability/medcam_xai.py`) across:
+  - Baselines: `cnn` (`CustomCNN`), `resnet18`, `mobilenetv2`
+  - Modern & Foundation Models: `convnextv2_tiny`, `medvit_v2`, `mobilenetv4_conv_medium`, `dinov3_convnext_tiny`
 
 ## Quickstart & Reproduction
 
@@ -15,51 +16,17 @@ This repository includes the **Data & ML Engineering deliverables** from the Bra
 # 1. Activate environment (Python 3.11.15, PyTorch 2.2.2)
 source .venv/bin/activate
 
-# 2. Run all unit & leakage tests (18 tests)
+# 2. Run all unit, split, model, and MedCAM tests
 pytest -v
 
-# 3. Reproduce Phases 1-4 (audit, caching; splits already frozen in data/manifests/)
-python -m src.data.convert_figshare --config configs/audit.yaml
-python -m src.data.inventory --config configs/audit.yaml
-python -m src.data.deduplication --config configs/audit.yaml
-python -m src.data.preprocessing --config configs/cnn.yaml
+# 3. Train any Kaggle model with MedCAM overlays on cleaned grouped split
+python -m src.training.train_kaggle_models --config configs/mobilenetv4_conv_medium.yaml --seed 42 --run-medcam
 
-# Note: splits_*.csv are frozen. Do NOT regenerate unless intentional (--force-regenerate).
+# 4. Run or aggregate all 7 Kaggle architectures
+python -m experiments.kaggle_models.run_kaggle_benchmark --aggregate-only
 ```
 
-## Running Custom CNN Training (E02 & E05)
-Full 3-seed (`42, 123, 2026`) training runs are ready to execute on GPU/Colab or MPS:
-
-```bash
-# Phase 4 acceptance check: overfit 64 Figshare training images (verified: 100% acc / 1.0000 macro-F1)
-python -m src.training.train_cnn --config configs/cnn.yaml --dataset figshare \
-  --split-file data/manifests/splits_figshare_patient_demo.csv --fold 0 --seed 42 --overfit-test 64
-
-# Single run example (Figshare patient-level fold 0, seed 42)
-python -m src.training.train_cnn --config configs/cnn.yaml --dataset figshare \
-  --split-file data/manifests/splits_figshare_patient.csv --fold 0 --seed 42
-
-# Full E02 + E05 suite (Figshare 5-fold patient vs image-level + Kaggle grouped vs image-level, 3 seeds)
-python -m experiments.leakage.run_e05_cnn --config configs/cnn.yaml --run
-```
-
-## Kaggle Modern Architectures & MedCAM (`kaggle` branch)
-Additive models trained on the cross-class cleaned Kaggle split (`splits_kaggle_grouped_clean.csv`, `7,187` images after removing `13` verified cross-class duplicate images) without altering any existing models or frozen splits:
-- **Models (`src/models/kaggle_models.py`):** `convnextv2_tiny`, `medvit_v2` (`src/models/medvit_v2.py`), `mobilenetv4_conv_medium`, and `dinov3_convnext_tiny`.
-- **Explainability (`src/explainability/medcam_xai.py`):** MedCAM (`gcam`, `gcam++`, `gbp`, `ggcam`) overlays via `medcam.inject`.
-- **Note for DINOv3 pretrained weights:** `dinov3_convnext_tiny` uses gated Hugging Face weights (`convnext_tiny.dinov3_lvd1689m`); accept the repository license on Hugging Face and set `HF_TOKEN` (or use `--no-pretrained`).
-
-```bash
-# Train any single Kaggle architecture (e.g. ConvNeXt V2-Tiny) with MedCAM overlays
-python -m src.training.train_kaggle_models --config configs/convnextv2_tiny.yaml --seed 42 --run-medcam
-
-# Generate MedCAM overlays standalone
-python -m src.explainability.medcam_xai --model medvit_v2 --backend gcam --num-samples 8
-
-# Run or aggregate all 4 Kaggle architectures
-python -m experiments.kaggle_models.run_kaggle_benchmark --models convnextv2_tiny medvit_v2 mobilenetv4_conv_medium dinov3_convnext_tiny --run-medcam
-```
-- **Google Colab GPU notebook:** [notebooks/03_kaggle_models_colab.ipynb](notebooks/03_kaggle_models_colab.ipynb) runs full GPU training & MedCAM overlays across all 4 Kaggle models.
+- **Google Colab GPU notebook:** [notebooks/03_kaggle_models_colab.ipynb](notebooks/03_kaggle_models_colab.ipynb) trains all 7 Kaggle models (`cnn`, `resnet18`, `mobilenetv2`, `convnextv2_tiny`, `medvit_v2`, `mobilenetv4_conv_medium`, `dinov3_convnext_tiny`) with MedCAM overlays on a Colab GPU. *(Note: pretrained `dinov3_convnext_tiny` requires accepting the Hugging Face license and setting `HF_TOKEN`.)*
 
 ## Key Documentation
 - [DECISIONS.md](DECISIONS.md)

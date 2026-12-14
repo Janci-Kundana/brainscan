@@ -1,4 +1,4 @@
-"""Tests for Kaggle modern architectures (ConvNeXt V2-Tiny, MedViT V2, MobileNetV4, DINOv3) and MedCAM."""
+"""Tests for all 7 Kaggle architectures (cnn, resnet18, mobilenetv2, ConvNeXt V2, MedViT V2, MobileNetV4, DINOv3) and MedCAM."""
 
 from __future__ import annotations
 
@@ -7,22 +7,25 @@ import torch
 import torch.nn as nn
 
 from src.explainability.medcam_xai import generate_medcam_map
-from src.models.cnn import build_custom_cnn
 from src.models.kaggle_models import build_kaggle_model, list_kaggle_models
 from src.models.medvit_v2 import DilatedNeighborhoodAttention2d, KANLinear
 
+MODEL_CHANNELS: list[tuple[str, int]] = [
+    (name, 1 if name == "cnn" else 3) for name in list_kaggle_models()
+]
 
-@pytest.mark.parametrize("model_name", list_kaggle_models())
-def test_kaggle_model_forward_backward_and_freeze(model_name: str) -> None:
+
+@pytest.mark.parametrize("model_name,in_channels", MODEL_CHANNELS)
+def test_kaggle_model_forward_backward_and_freeze(model_name: str, in_channels: int) -> None:
     model = build_kaggle_model(
         model_name=model_name,
         num_classes=4,
-        in_channels=3,
+        in_channels=in_channels,
         pretrained=False,
         dropout=0.1,
         freeze_backbone=False,
     )
-    x = torch.randn(2, 3, 224, 224)
+    x = torch.randn(2, in_channels, 224, 224)
     logits = model(x)
     assert logits.shape == (2, 4)
     assert torch.isfinite(logits).all()
@@ -36,7 +39,7 @@ def test_kaggle_model_forward_backward_and_freeze(model_name: str) -> None:
     frozen_model = build_kaggle_model(
         model_name=model_name,
         num_classes=4,
-        in_channels=3,
+        in_channels=in_channels,
         pretrained=False,
         freeze_backbone=True,
     )
@@ -59,27 +62,15 @@ def test_architecture_specific_components() -> None:
     assert any(isinstance(mod, DilatedNeighborhoodAttention2d) for mod in medvit.modules())
 
 
-@pytest.mark.parametrize(
-    "model_name,in_channels",
-    [
-        ("convnextv2_tiny", 3),
-        ("medvit_v2", 3),
-        ("mobilenetv4_conv_medium", 3),
-        ("dinov3_convnext_tiny", 3),
-        ("cnn", 1),
-    ],
-)
+@pytest.mark.parametrize("model_name,in_channels", MODEL_CHANNELS)
 def test_medcam_end_to_end_across_models(model_name: str, in_channels: int) -> None:
-    if model_name == "cnn":
-        model: nn.Module = build_custom_cnn(num_classes=4, in_channels=1)
-    else:
-        model = build_kaggle_model(
-            model_name=model_name,
-            num_classes=4,
-            in_channels=in_channels,
-            pretrained=False,
-            freeze_backbone=True,
-        )
+    model = build_kaggle_model(
+        model_name=model_name,
+        num_classes=4,
+        in_channels=in_channels,
+        pretrained=False,
+        freeze_backbone=True,
+    )
 
     x = torch.randn(1, in_channels, 224, 224)
     res = generate_medcam_map(model=model, model_name=model_name, input_tensor=x, backend="gcam")

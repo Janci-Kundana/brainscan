@@ -18,7 +18,7 @@ const methods = [
     image: auditImage,
     alt: 'MRI film showing four illustrative axial slices',
     caption: 'Illustrative MRI film',
-    detail: 'Keep each Figshare patient in a single split. On Kaggle, group exact and near-duplicate images before splitting.',
+    detail: 'Group exact and near-duplicate Kaggle MRI scans into clusters before splitting so no duplicate twin ever crosses between training, validation, and test sets.',
   },
   {
     id: 'models',
@@ -27,7 +27,7 @@ const methods = [
     image: lightSliceStack,
     alt: 'Four axial MRI slices on stacked glass plates',
     caption: 'Illustrative MRI slice stack',
-    detail: 'Evaluate a custom CNN, ResNet18 and MobileNetV2 on the same frozen splits. Select checkpoints using validation macro-F1.',
+    detail: 'Evaluate Custom CNN, ResNet18, MobileNetV2, ConvNeXt V2-Tiny, MedViT V2, MobileNetV4-Conv-Medium, and DINOv3 ConvNeXt-Tiny on the same frozen Kaggle splits using validation macro-F1.',
   },
   {
     id: 'explain',
@@ -36,7 +36,7 @@ const methods = [
     image: heroImage,
     alt: 'Illustrative axial slice with a region highlighted in colour',
     caption: 'Illustrative saliency overlay',
-    detail: 'Compare Grad-CAM highlights with Figshare tumour masks to see how often the highlighted regions overlap.',
+    detail: 'Generate MedCAM (Grad-CAM) heatmaps to verify whether model attention highlights tumour regions rather than background borders or acquisition artifacts.',
   },
 ];
 
@@ -179,13 +179,13 @@ export default function LandingPage() {
         <section id="datasets" className="dataset-chapter light-section" aria-labelledby="dataset-title">
           <div className="dataset-layout shell" data-reveal>
             <div className="chapter-copy">
-              <h2 id="dataset-title"><DecodeText text="Two dataset tracks." /></h2>
-              <p>Figshare provides patient IDs and tumour masks. Kaggle includes a no-tumour class and supports a separate duplicate audit.</p>
+              <h2 id="dataset-title"><DecodeText text="Kaggle MRI Benchmark." /></h2>
+              <p>Four-class brain tumour classification (glioma, meningioma, pituitary, no tumour) audited for exact and near-duplicate cross-split leakage.</p>
               <a className="chapter-link" href="/analysis/?tab=datasets">Open Dataset Lab <ArrowRight size={16} aria-hidden="true" /></a>
             </div>
             <dl className="dataset-comparison">
-              <div><dt>Figshare</dt><dd>Three tumour classes · patient-level grouping</dd></div>
-              <div><dt>Kaggle</dt><dd>Four classes · duplicate-group splitting</dd></div>
+              <div><dt>Kaggle Cleaned Split</dt><dd>7,187 images · 4 classes · duplicate-grouped with cross-class duplicates removed</dd></div>
+              <div><dt>Official Clean Test</dt><dd>6,481 images · leaked testing twins excluded from evaluation</dd></div>
             </dl>
           </div>
         </section>
