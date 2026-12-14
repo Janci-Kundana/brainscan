@@ -103,5 +103,19 @@
     "split_file": "splits_kaggle_official.csv",
     "fold": 0,
     "computed_on": "train_only"
+  },
+  "splits_kaggle_grouped_clean.csv::fold_0": {
+    "mean": 0.18607944719810468,
+    "std": 0.1995199007930538,
+    "split_file": "splits_kaggle_grouped_clean.csv",
+    "fold": 0,
+    "computed_on": "train_only"
+  },
+  "splits_kaggle_official_clean_nocc.csv::fold_0": {
+    "mean": 0.18505928916354641,
+    "std": 0.19854627732583183,
+    "split_file": "splits_kaggle_official_clean_nocc.csv",
+    "fold": 0,
+    "computed_on": "train_only"
   }
 }

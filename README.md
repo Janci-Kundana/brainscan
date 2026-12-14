@@ -43,6 +43,23 @@ python -m src.training.train_cnn --config configs/cnn.yaml --dataset figshare \
 python -m experiments.leakage.run_e05_cnn --config configs/cnn.yaml --run
 ```
 
+## Kaggle Modern Architectures & MedCAM (`kaggle` branch)
+Additive models trained on the cross-class cleaned Kaggle split (`splits_kaggle_grouped_clean.csv`, `7,187` images after removing `13` verified cross-class duplicate images) without altering any existing models or frozen splits:
+- **Models (`src/models/kaggle_models.py`):** `convnextv2_tiny`, `medvit_v2` (`src/models/medvit_v2.py`), `mobilenetv4_conv_medium`, and `dinov3_convnext_tiny`.
+- **Explainability (`src/explainability/medcam_xai.py`):** MedCAM (`gcam`, `gcam++`, `gbp`, `ggcam`) overlays via `medcam.inject`.
+- **Note for DINOv3 pretrained weights:** `dinov3_convnext_tiny` uses gated Hugging Face weights (`convnext_tiny.dinov3_lvd1689m`); accept the repository license on Hugging Face and set `HF_TOKEN` (or use `--no-pretrained`).
+
+```bash
+# Train any single Kaggle architecture (e.g. ConvNeXt V2-Tiny) with MedCAM overlays
+python -m src.training.train_kaggle_models --config configs/convnextv2_tiny.yaml --seed 42 --run-medcam
+
+# Generate MedCAM overlays standalone
+python -m src.explainability.medcam_xai --model medvit_v2 --backend gcam --num-samples 8
+
+# Run or aggregate all 4 Kaggle architectures
+python -m experiments.kaggle_models.run_kaggle_benchmark --models convnextv2_tiny medvit_v2 mobilenetv4_conv_medium dinov3_convnext_tiny --run-medcam
+```
+
 ## Key Documentation
 - [DECISIONS.md](DECISIONS.md)
 - [docs/dataset_documentation.md](docs/dataset_documentation.md)

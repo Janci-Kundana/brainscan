@@ -1,0 +1,14 @@
+image_id,label,orig_split,group_id,max_cross_class_pearson_r,reason
+kaggle_testing_glioma_Te-gl_160,glioma,Testing,kaggle_grp_01414,0.997378,cross_class_near_duplicate_pearson_r>=0.90
+kaggle_testing_meningioma_Te-me_159,meningioma,Testing,kaggle_grp_01414,0.997378,cross_class_near_duplicate_pearson_r>=0.90
+kaggle_training_meningioma_Tr-me_1122,meningioma,Training,kaggle_grp_01414,0.997378,cross_class_near_duplicate_pearson_r>=0.90
+kaggle_testing_glioma_Te-gl_68,glioma,Testing,kaggle_grp_01904,0.999338,cross_class_near_duplicate_pearson_r>=0.90
+kaggle_testing_meningioma_Te-me_50,meningioma,Testing,kaggle_grp_01904,0.999338,cross_class_near_duplicate_pearson_r>=0.90
+kaggle_testing_meningioma_Te-me_61,meningioma,Testing,kaggle_grp_01904,0.999338,cross_class_near_duplicate_pearson_r>=0.90
+kaggle_testing_meningioma_Te-me_96,meningioma,Testing,kaggle_grp_01904,0.999338,cross_class_near_duplicate_pearson_r>=0.90
+kaggle_training_meningioma_Tr-me_458,meningioma,Training,kaggle_grp_01904,0.999338,cross_class_near_duplicate_pearson_r>=0.90
+kaggle_training_meningioma_Tr-me_468,meningioma,Training,kaggle_grp_01904,0.999338,cross_class_near_duplicate_pearson_r>=0.90
+kaggle_training_meningioma_Tr-me_714,meningioma,Training,kaggle_grp_01904,0.999338,cross_class_near_duplicate_pearson_r>=0.90
+kaggle_testing_meningioma_Te-aug-me_35,meningioma,Testing,kaggle_grp_03219,0.906865,cross_class_near_duplicate_pearson_r>=0.90
+kaggle_training_pituitary_Tr-pi_1309,pituitary,Training,kaggle_grp_03219,0.906865,cross_class_near_duplicate_pearson_r>=0.90
+kaggle_training_pituitary_Tr-pi_261,pituitary,Training,kaggle_grp_03219,0.906865,cross_class_near_duplicate_pearson_r>=0.90
