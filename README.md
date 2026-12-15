@@ -2,6 +2,23 @@
 
 > **Research prototype — not for clinical use.** This project is for learning and research only and must never be used for clinical decisions.
 
+## Seed 42 benchmark
+
+All seven models used fold 0 of the frozen unique split. The [benchmark table](results/tables/kaggle_models_summary.csv) reports test scores on 408 images. Each model has one run. The [metrics](results/metrics), [predictions](results/predictions) and [MedCAM overlays](results/figures/medcam) are available for each run.
+
+ConvNeXt V2-Tiny and DINOv3 ConvNeXt-Tiny ran on Apple MPS. MedViT V2-Tiny used the [Kaggle GPU training script](experiments/kaggle_models/medvit_kaggle.py) and reached its best validation macro F1 at epoch 40.
+
+### Verify the saved models
+
+The dataset and weights are distributed separately. Copy the team's `Kaggle_Dataset/` and `checkpoints/` folders into the repository root. In a Python 3.11 virtual environment, run the following commands.
+
+```bash
+python -m pip install -r requirements-inference.txt
+python verify_models.py
+```
+
+The script loads each checkpoint on CPU and checks its output on one test image. It does not download weights or start training.
+
 ## Scope & Pipeline (100% Kaggle Dataset, Orientation-Invariant Leak-Free)
 - **Phase 0–1 (Kaggle Inventory & EDA):** Unified inventory and quality audit (`7,200` Kaggle Brain Tumor MRI v2 images across `glioma`, `meningioma`, `notumor`, `pituitary`, `0` corrupt) with upright + H-Flip/V-Flip/Rot180 perceptual hashes in `src/data/inventory.py`, [dataset_card.json](data/manifests/dataset_card.json), and [notebooks/01_eda.ipynb](notebooks/01_eda.ipynb).
 - **Phase 2 (Experiment E01 — Orientation-Invariant Leakage Audit):** Audited exact SHA-256, decoded `256x256` grayscale SHA-256, and `pHash` across upright, H-Flip, V-Flip, and Rot180 (`T=4`), revealing **`1,242 / 1,600 (77.62%)`** official Kaggle `Testing` leakage (**`100.00%`** in `notumor`) across `2,858` unique clusters (`src/data/deduplication.py`, [leakage_report.md](experiments/leakage/leakage_report.md), [notebooks/02_leakage_audit.ipynb](notebooks/02_leakage_audit.ipynb)).

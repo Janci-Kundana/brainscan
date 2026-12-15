@@ -33,3 +33,6 @@ Kaggle_Dataset/
 !results/figures/*.png
 !results/figures/medcam/**/*.png
 !frontend/public/favicon.png
+
+# Local Kaggle exports duplicate the published results and include run logs
+/kaggle_runs/
