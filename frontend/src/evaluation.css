@@ -1,0 +1,10 @@
+.evaluation-lab { display: grid; gap: 1.5rem; }
+.evaluation-lab > section { border-top: 1px solid var(--line, #d6dae0); padding-top: 1rem; min-width: 0; }
+.evaluation-table { overflow-x: auto; margin-block: 0.75rem; }
+.evaluation-table table { width: 100%; border-collapse: collapse; text-align: left; }
+.evaluation-table caption { text-align: left; font-weight: 600; padding-block: 0.5rem; }
+.evaluation-table th, .evaluation-table td { padding: 0.45rem; border-bottom: 1px solid var(--line, #d6dae0); }
+.evaluation-table button { min-width: 2.5rem; padding: 0.3rem; cursor: pointer; }
+.evaluation-table button[aria-pressed="true"] { outline: 2px solid currentColor; }
+.evaluation-lab article { overflow-wrap: anywhere; }
+.evaluation-lab article img { width: 100%; height: auto; }

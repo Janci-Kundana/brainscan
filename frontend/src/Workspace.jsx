@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Activity, ArrowLeft, ArrowRight, ArrowUpRight, Crosshair, Database, FlaskConical, ImageUp, Layers, ScanLine, X } from 'lucide-react';
 import illustration from './assets/brain-illustration.webp';
+import EvaluationLab from './EvaluationLab.jsx';
 import { SiteFooter, SiteHeader } from './SiteChrome.jsx';
 
 const tabs = [
@@ -20,7 +21,7 @@ const models = [
 ];
 
 const datasets = [
-  { name: 'Kaggle Cleaned (Primary)', track: 'Four-class duplicate-grouped split (7,187 images)', classes: ['Glioma', 'Meningioma', 'Pituitary', 'No tumour'], detail: 'Duplicate clusters keep exact and near-duplicate images together across splits, with 13 cross-class duplicate images removed.' },
+  { name: 'Kaggle Cleaned (Primary)', track: 'Four-class audited split (2,850 images)', classes: ['Glioma', 'Meningioma', 'Pituitary', 'No tumour'], detail: 'The frozen split excludes detected near duplicates, including flipped and 180-degree rotated matches.' },
   { name: 'Kaggle Official Clean Test', track: 'Four-class official split (6,481 images)', classes: ['Glioma', 'Meningioma', 'Pituitary', 'No tumour'], detail: 'Excludes official Testing images whose exact or near-duplicate twins appear in Training, plus verified cross-class duplicates.' },
 ];
 
@@ -175,18 +176,7 @@ function ModelLab() {
   return (
     <section className="lab-content" aria-labelledby="model-lab-title">
       <h2 id="model-lab-title">Model Lab</h2>
-      <p>Compare model performance on the same frozen splits once experiment results are available.</p>
-      <div className="lab-cards">
-        {models.map(({ name, role, description }) => (
-          <article key={name}>
-            <Layers size={21} aria-hidden="true" />
-            <p className="eyebrow">{role}</p>
-            <h3>{name}</h3>
-            <p>{description}</p>
-            <span className="pending">Awaiting experiment results</span>
-          </article>
-        ))}
-      </div>
+      <EvaluationLab />
     </section>
   );
 }

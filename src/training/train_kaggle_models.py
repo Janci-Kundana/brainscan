@@ -30,7 +30,7 @@ from src.training.train_cnn import (
     select_device,
 )
 from src.utils.config import get_env_metadata, get_project_root, load_config, resolve_path
-from src.utils.io import ensure_dir, write_json
+from src.utils.io import ensure_dir, sha256_file, write_json
 
 
 def _build_optimizer(
@@ -69,6 +69,8 @@ def train_and_evaluate_kaggle(
     run_medcam: bool = False,
     medcam_backend: str | None = None,
     medcam_samples: int | None = None,
+    validation_only: bool = False,
+    margin_crop: float = 0.0,
 ) -> dict[str, Any]:
     """Train a Kaggle model config with early stopping and single-pass test evaluation."""
     set_seed(seed)
@@ -105,8 +107,8 @@ def train_and_evaluate_kaggle(
     num_classes = len(class_names)
 
     mean, std = get_or_compute_norm_stats(split_path, fold=fold, config_path=config_path)
-    train_tf = build_transforms("train", in_channels=in_channels, mean=mean, std=std)
-    val_tf = build_transforms("val", in_channels=in_channels, mean=mean, std=std)
+    train_tf = build_transforms("train", in_channels=in_channels, mean=mean, std=std, margin_crop=margin_crop)
+    val_tf = build_transforms("val", in_channels=in_channels, mean=mean, std=std, margin_crop=margin_crop)
 
     smoke_tr_cap = 64 if smoke_test else None
     smoke_eval_cap = 32 if smoke_test else None
@@ -222,6 +224,10 @@ def train_and_evaluate_kaggle(
             torch.save(
                 {
                     "model_name": model_name,
+                    "split_sha256": sha256_file(split_path),
+                    "fold": fold,
+                    "seed": seed,
+                    "margin_crop": margin_crop,
                     "state_dict": model.state_dict(),
                     "best_epoch": best_epoch,
                     "best_val_macro_f1": best_val_f1,
@@ -241,12 +247,17 @@ def train_and_evaluate_kaggle(
                 )
                 break
 
+    if validation_only:
+        return {"model": model_name, "checkpoint": str(ckpt_path),
+                "best_epoch": best_epoch, "validation_macro_f1": best_val_f1,
+                "margin_crop": margin_crop}
+
     # Load best checkpoint before single-pass test evaluation
     ckpt = torch.load(ckpt_path, map_location=device)
     model.load_state_dict(ckpt["state_dict"])
     model.eval()
 
-    test_tf = build_transforms("test", in_channels=in_channels, mean=mean, std=std)
+    test_tf = build_transforms("test", in_channels=in_channels, mean=mean, std=std, margin_crop=margin_crop)
     test_ds = BrainMRIDataset(
         manifest_path=manifest_path,
         split_path=split_path,
@@ -309,6 +320,9 @@ def train_and_evaluate_kaggle(
         "pretrained": pretrained,
         "freeze_backbone": freeze_backbone,
         "split_file": str(split_path.name),
+        "split_sha256": sha256_file(split_path),
+        "checkpoint_sha256": sha256_file(ckpt_path),
+        "margin_crop": margin_crop,
         "split_tag": split_tag,
         "fold": fold,
         "seed": int(seed),

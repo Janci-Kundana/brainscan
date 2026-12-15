@@ -33,3 +33,26 @@ python -m experiments.kaggle_models.run_kaggle_benchmark --aggregate-only
 - [docs/dataset_documentation.md](docs/dataset_documentation.md)
 - [experiments/leakage/leakage_report.md](experiments/leakage/leakage_report.md)
 - [docs/ai_log.md](docs/ai_log.md)
+## Model Lab evaluation
+
+Once training is finished, publish Model Lab evidence using the completed metrics JSON files and their matching best checkpoints. Use one run per architecture from the same seed on the frozen unique Kaggle split.
+
+```powershell
+python -m experiments.kaggle_models.publish_evaluation results/metrics/kaggle_resnet18_unique_clean_s42_f0.json results/metrics/kaggle_mobilenetv2_unique_clean_s42_f0.json --checkpoints checkpoints --generate-overlays
+```
+
+Use the actual receipt filenames if the training export uses a different run tag. Use `--cache-dir` if the Kaggle image cache was moved and `--device cuda` if desired. The exporter selects confidence thresholds at 90% target coverage and selects the strongest validation macro-F1 single model and equal-weight pair before reading test images. The weakest class comes from validation recall. Test results report the baseline and ensemble macro-F1 and recall for that class. Existing MedCAM figures are used when available. `--generate-overlays` adds a representative example for populated confusion cells.
+
+### External challenge set
+
+Provide `--external-manifest path/to/cases.csv` with columns `id,kind,path,source,label,label_evidence`. Paths are relative to the CSV. Supply a source and label evidence for each `real_mri` case. Use `synthetic` or `unsuitable` with a blank label for stress tests. Count only eligible real MRI cases toward external accuracy. The audit checks the full Kaggle inventory using file and decoded hashes and orientation-aware perceptual hashes. It can exclude detected repeats and cannot certify patient independence. Preserve public provenance and keep patient information out of the CSV.
+
+The same validation threshold is used for Kaggle and external results. The exporter reports answered cases and accuracy among answered real cases. Synthetic and unsuitable cases show model behavior individually. Include only scans and metadata approved for use in the local or hosted evaluation viewer. Generated reports live under `frontend/public/evaluation/` and are ignored by Git. The manifest and external scan files stay outside the public output.
+
+### Margin-crop ablation
+
+Run this after reviewing the error explorer and deciding that a border-crop experiment is warranted. This trains both variants using a fixed split, seed, architecture, and settings. Both training runs stop before test evaluation. The crop is selected only if it improves validation macro-F1. The selected checkpoint is evaluated once on test and the report appears in Model Lab.
+
+```powershell
+python -m experiments.kaggle_models.run_margin_ablation --config configs/resnet18.yaml --work-dir data/raw/margin-ablation --seed 42 --margin 0.05
+```

@@ -33,3 +33,6 @@ Kaggle_Dataset/
 !results/figures/*.png
 !results/figures/medcam/**/*.png
 !frontend/public/favicon.png
+
+# Local evaluation artifacts and external challenge evidence
+/frontend/public/evaluation/

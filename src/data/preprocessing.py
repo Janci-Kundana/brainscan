@@ -159,14 +159,25 @@ def get_or_compute_norm_stats(
     return mean, std
 
 
+def crop_margin(image: torch.Tensor, fraction: float) -> torch.Tensor:
+    """Crop an equal fraction per edge and return to the original resolution."""
+    height, width = image.shape[-2:]
+    top, left = int(height * fraction), int(width * fraction)
+    cropped = image[..., top:height - top, left:width - left]
+    return T.functional.resize(cropped, [height, width], antialias=True)
+
+
 def build_transforms(
     split: str,
     in_channels: int = 1,
     mean: float = 0.2,
     std: float = 0.2,
+    margin_crop: float = 0.0,
 ) -> T.Compose:
     """Build deterministic val/test transforms or training-only geometric/intensity transforms."""
-    steps: list[Any] = []
+    if not 0 <= margin_crop < 0.5:
+        raise ValueError("margin_crop must be a fraction per edge in [0, 0.5)")
+    steps: list[Any] = [T.Lambda(lambda image: crop_margin(image, margin_crop))] if margin_crop else []
     if split == "train":
         steps.extend(
             [
