@@ -18,7 +18,7 @@ const methods = [
     image: auditImage,
     alt: 'MRI film showing four illustrative axial slices',
     caption: 'Illustrative MRI film',
-    detail: 'Group exact and near-duplicate Kaggle MRI scans into clusters before splitting so no duplicate twin ever crosses between training, validation, and test sets.',
+    detail: 'Group exact and near-duplicate Kaggle MRI scans into clusters before splitting to reduce overlap between the training, validation and test sets.',
   },
   {
     id: 'models',
@@ -184,8 +184,8 @@ export default function LandingPage() {
               <a className="chapter-link" href="/analysis/?tab=datasets">Open Dataset Lab <ArrowRight size={16} aria-hidden="true" /></a>
             </div>
             <dl className="dataset-comparison">
-              <div><dt>Kaggle Cleaned Split</dt><dd>7,187 images · 4 classes · duplicate-grouped with cross-class duplicates removed</dd></div>
-              <div><dt>Official Clean Test</dt><dd>6,481 images · leaked testing twins excluded from evaluation</dd></div>
+              <div><dt>Kaggle Cleaned Split</dt><dd>2,850 selected slices · 4 classes · 408 test images</dd></div>
+              <div><dt>Original collection</dt><dd>7,200 images · 5,600 training and 1,600 testing</dd></div>
             </dl>
           </div>
         </section>
@@ -198,7 +198,7 @@ export default function LandingPage() {
           <div className="landing-cta shell" data-reveal>
             <div>
               <h2 id="cta-title">Explore the MRI viewer.</h2>
-              <p>Preview a local image or open the illustrative scan.</p>
+              <p>Run one model or compare seven on a de-identified MRI slice.</p>
             </div>
             <div className="hero-actions">
               <a className="primary" href="/analysis/">Open MRI Analysis <ArrowUpRight size={17} aria-hidden="true" /></a>

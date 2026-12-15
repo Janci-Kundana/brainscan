@@ -1,0 +1,76 @@
+"""Local research workspace. Run from the project root with python -m uvicorn backend.app:app."""
+import csv
+import logging
+from pathlib import Path
+
+import torch
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
+
+from backend.inference import MODELS, analyze
+from backend.reliability import OutsideProfile, policy
+
+ROOT = Path(__file__).resolve().parents[1]
+SAMPLE = ROOT / 'Kaggle_Dataset/Training/glioma/Tr-gl_1022.jpg'
+LIMIT = 10 * 1024 * 1024
+torch.set_num_threads(min(4, torch.get_num_threads()))
+app = FastAPI(title='MRI research workspace')
+
+
+@app.get('/api/health')
+def health():
+    return {'status': 'ok', 'policy_version': policy()['version'], 'models': MODELS, 'sample': SAMPLE.is_file()}
+
+
+@app.get('/api/results/summary')
+def summary():
+    with (ROOT / 'results/tables/kaggle_models_summary.csv').open() as f:
+        return {r['model']: {'accuracy': float(r['accuracy_mean']), 'f1': float(r['macro_f1_mean'])}
+                for r in csv.DictReader(f)}
+
+
+@app.get('/api/sample')
+def sample():
+    if not SAMPLE.is_file():
+        raise HTTPException(404, 'Sample unavailable. Upload a de-identified image.')
+    return FileResponse(SAMPLE)
+
+
+async def run(request, names):
+    if request.headers.get('content-type', '').split(';')[0] not in ('image/jpeg', 'image/png'):
+        raise HTTPException(415, 'Upload a PNG or JPEG.')
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > LIMIT:
+            raise HTTPException(413, 'Choose a file up to 10 MB.')
+        data.extend(chunk)
+    try:
+        return await run_in_threadpool(analyze, data, names)
+    except OutsideProfile as exc:
+        raise HTTPException(422, detail={'reason': 'outside_profile', 'message': str(exc)}) from exc
+    except ValueError as exc:
+        if 'checksum' in str(exc).lower() or 'SHA-256' in str(exc) or 'checkpoint' in str(exc):
+            raise HTTPException(503, 'Verify the model files with python verify_models.py.') from exc
+        raise HTTPException(422, str(exc)) from exc
+    except (RuntimeError, OSError) as exc:
+        logging.exception('Inference failed')
+        raise HTTPException(503, 'Check the server and checkpoint downloads, then retry.') from exc
+
+
+@app.post('/api/predict')
+async def single(request: Request, model: str):
+    if model not in MODELS:
+        raise HTTPException(422, 'Select a supported model.')
+    return await run(request, [model])
+
+
+@app.post('/api/compare')
+async def compare(request: Request):
+    return await run(request, MODELS)
+
+
+dist = ROOT / 'frontend/dist'
+if dist.is_dir():
+    app.mount('/', StaticFiles(directory=dist, html=True))

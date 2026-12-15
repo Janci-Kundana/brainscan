@@ -1,5 +1,7 @@
 # Virtual environments, caches & editor config
 .venv/
+.venv-web/
+.venv-cache/
 __pycache__/
 *.py[cod]
 /.coverage

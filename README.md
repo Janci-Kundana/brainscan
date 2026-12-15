@@ -2,6 +2,52 @@
 
 > **Research prototype — not for clinical use.** This project is for learning and research only and must never be used for clinical decisions.
 
+## Local web workspace
+
+Install Python 3.11 and Node.js 22.12+ with npm. With Git installed, run
+
+```bash
+git clone https://github.com/Janci-Kundana/brainscan.git
+cd brainscan
+python run.py
+```
+
+If your system uses a different Python command, use `python3.11 run.py` on macOS/Linux or `py -3.11 run.py` on Windows. The first run needs internet access to install dependencies in `.venv-web` and `frontend/node_modules`, build the interface and download seven verified checkpoints (about 472 MiB) from [the GitHub release](https://github.com/Janci-Kundana/brainscan/releases/tag/v1.0.0). You can upload your own images without the training dataset or retraining.
+
+The launcher opens [MRI Analysis](http://127.0.0.1:8000/analysis/) in your browser. Keep the terminal open and press Ctrl+C to stop. Run the same command to restart. Use `--port 8765` if port 8000 is busy or `--no-browser` to skip opening the browser.
+
+### Manual setup for development
+
+From the project root, in a Python virtual environment, run
+
+```bash
+python -m pip install -r backend/requirements.txt
+npm --prefix frontend ci
+npm --prefix frontend run build
+python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
+```
+
+Open [MRI Analysis](http://127.0.0.1:8000/analysis/). Upload a de-identified 8-bit PNG or JPEG slice (10 MiB maximum, up to 12 megapixels) or use the test image if the dataset is installed. Missing release weights download on first use. The service processes uploads in memory on CPU. Keep the server local. For frontend development, run `npm --prefix frontend run dev` alongside the API.
+
+- **Run model** returns calibrated class scores and a Grad-CAM overlay when the model accepts the image.
+- **Compare all seven** averages the seven calibrated distributions, then applies ensemble temperature scaling. Agreement counts each model’s top choice before its individual cutoff. Select a row to switch heatmaps. Times measure the forward pass only.
+- **Model Lab** reads the saved seed-42 results. **Dataset Lab** explains the split.
+
+The server screens format, dimensions, opacity, colour and image appearance before classification. The profile cannot establish that a file is an MRI. If the input fails screening, the server returns HTTP 422. If confidence is too low, or fewer than five models agree for the ensemble, the affected result withholds its label, class distribution and overlay. Accepted member models remain inspectable when the ensemble abstains. Scores can be wrong even with unanimous agreement. Heatmaps show model influence and cannot delineate a tumour.
+
+### Reproduce the reliability checks
+
+The [saved policy](configs/reliability_s42.json) runs without the dataset and is tied to the release checkpoint hashes. The API uses it for uploads. The original benchmark files and the standalone checkpoint smoke test remain unchanged. To refit and audit with the local dataset, install SciPy, scikit-learn, scikit-image and httpx in the backend environment. Run these commands at the repository root.
+
+```bash
+python -m experiments.fit_reliability
+python -m experiments.audit_workspace
+```
+
+Restart the API after refitting. See the [audit notes](reports/prediction_audit/README.md) for operating points, counts and limitations. The 408 test images were excluded from fitting. Shared patient or image groups can still bias performance on this split. Independent external validation remains outstanding.
+
+For the API tests, install `pytest` and `httpx` and run `python -m pytest tests/test_workspace.py tests/test_checkpoints.py`. The live comparison test uses the local test slice and seven checkpoints when available.
+
 ## Seed 42 benchmark
 
 All seven models used fold 0 of the frozen unique split. The [benchmark table](results/tables/kaggle_models_summary.csv) reports test scores on 408 images. Each model has one run. The [metrics](results/metrics), [predictions](results/predictions) and [MedCAM overlays](results/figures/medcam) are available for each run.
@@ -23,7 +69,7 @@ To download and check only one model, run `python verify_models.py --model mobil
 
 For a full benchmark, supply the [Kaggle dataset](https://www.kaggle.com/datasets/masoudnickparvar/brain-tumor-mri-dataset) under `Kaggle_Dataset/`. The DINOv3 model uses Meta's DINOv3 weights and is subject to the [DINOv3 license](licenses/DINOv3-LICENSE.md).
 
-## Scope & Pipeline (100% Kaggle Dataset, Orientation-Invariant Leak-Free)
+## Scope & Pipeline (Kaggle Dataset, Orientation-Aware Deduplication)
 - **Phase 0–1 (Kaggle Inventory & EDA):** Unified inventory and quality audit (`7,200` Kaggle Brain Tumor MRI v2 images across `glioma`, `meningioma`, `notumor`, `pituitary`, `0` corrupt) with upright + H-Flip/V-Flip/Rot180 perceptual hashes in `src/data/inventory.py`, [dataset_card.json](data/manifests/dataset_card.json), and [notebooks/01_eda.ipynb](notebooks/01_eda.ipynb).
 - **Phase 2 (Experiment E01 — Orientation-Invariant Leakage Audit):** Audited exact SHA-256, decoded `256x256` grayscale SHA-256, and `pHash` across upright, H-Flip, V-Flip, and Rot180 (`T=4`), revealing **`1,242 / 1,600 (77.62%)`** official Kaggle `Testing` leakage (**`100.00%`** in `notumor`) across `2,858` unique clusters (`src/data/deduplication.py`, [leakage_report.md](experiments/leakage/leakage_report.md), [notebooks/02_leakage_audit.ipynb](notebooks/02_leakage_audit.ipynb)).
 - **Phase 3 (Cross-Class Cleanup & Leak-Free Unique Splits):** Removed `32` verified cross-class duplicate images (`8` clusters) via orientation-invariant Pearson check (`src/data/kaggle_clean.py`) and froze **`splits_kaggle_unique_clean.csv`** (`2,850` canonical unique scans: `2,035` train / `407` val / `408` test) with **0 upright, flip, or 180°-rotation leakage** verified by `pytest`.
@@ -40,7 +86,7 @@ source .venv/bin/activate
 # 2. Run all unit, anti-leakage, model, and MedCAM tests
 pytest -v
 
-# 3. Train any Kaggle model with MedCAM overlays on the unique leak-free split
+# 3. Train any Kaggle model with MedCAM overlays on the unique image split
 python -m src.training.train_kaggle_models --config configs/mobilenetv2.yaml --seed 42 --run-medcam
 
 # 4. Aggregate all trained Kaggle architectures

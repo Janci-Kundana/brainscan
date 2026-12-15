@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Activity, ArrowLeft, ArrowRight, ArrowUpRight, Crosshair, Database, FlaskConical, ImageUp, Layers, ScanLine, X } from 'lucide-react';
-import illustration from './assets/brain-illustration.webp';
+import ScanResults from './ScanResults.jsx';
 import { SiteFooter, SiteHeader } from './SiteChrome.jsx';
 
 const tabs = [
@@ -10,38 +10,71 @@ const tabs = [
 ];
 
 const models = [
-  { name: 'Custom CNN', role: 'Baseline', description: '4-stage single-channel convolutional network trained from scratch on Kaggle MRI slices.' },
-  { name: 'ResNet18', role: 'Transfer learning', description: 'ImageNet-pretrained residual network fine-tuned for 4-class Kaggle MRI classification.' },
-  { name: 'MobileNetV2', role: 'Lightweight transfer learning', description: 'Compact pretrained convolutional network for accuracy and latency comparisons.' },
-  { name: 'ConvNeXt V2-Tiny', role: 'Modern ConvNet', description: 'Global Response Normalization (GRN) convolutional architecture suited for MedCAM explainability.' },
-  { name: 'MedViT V2', role: 'Medical hybrid Transformer', description: 'KAN-integrated hierarchical CNN/Transformer with Dilated Neighborhood Attention.' },
-  { name: 'MobileNetV4-Conv-Medium', role: 'Efficient modern ConvNet', description: 'High-accuracy, low-latency architecture benchmarked with MedCAM explanations.' },
-  { name: 'DINOv3 ConvNeXt-Tiny', role: 'Foundation backbone', description: 'Self-supervised DINOv3 vision foundation backbone adapted for brain MRI.' },
+  { id: 'cnn', name: 'Custom CNN', role: 'Baseline', description: '4-stage single-channel convolutional network trained from scratch on Kaggle MRI slices.' },
+  { id: 'resnet18', name: 'ResNet18', role: 'Transfer learning', description: 'ImageNet-pretrained residual network fine-tuned for 4-class Kaggle MRI classification.' },
+  { id: 'mobilenetv2', name: 'MobileNetV2', role: 'Lightweight transfer learning', description: 'Compact pretrained convolutional network for accuracy and latency comparisons.' },
+  { id: 'convnextv2_tiny', name: 'ConvNeXt V2-Tiny', role: 'Modern ConvNet', description: 'Global Response Normalization (GRN) convolutional architecture suited for MedCAM explainability.' },
+  { id: 'medvit_v2', name: 'MedViT V2', role: 'Medical hybrid Transformer', description: 'KAN-integrated hierarchical CNN/Transformer with Dilated Neighborhood Attention.' },
+  { id: 'mobilenetv4_conv_medium', name: 'MobileNetV4-Conv-Medium', role: 'Efficient modern ConvNet', description: 'High-accuracy, low-latency architecture benchmarked with MedCAM explanations.' },
+  { id: 'dinov3_convnext_tiny', name: 'DINOv3 ConvNeXt-Tiny', role: 'Foundation backbone', description: 'Self-supervised DINOv3 vision foundation backbone adapted for brain MRI.' },
 ];
 
+const names = Object.fromEntries(models.map(({ id, name }) => [id, name]));
+const classes = ['Glioma', 'Meningioma', 'Pituitary', 'No tumour'];
 const datasets = [
-  { name: 'Kaggle Cleaned (Primary)', track: 'Four-class duplicate-grouped split (7,187 images)', classes: ['Glioma', 'Meningioma', 'Pituitary', 'No tumour'], detail: 'Duplicate clusters keep exact and near-duplicate images together across splits, with 13 cross-class duplicate images removed.' },
-  { name: 'Kaggle Official Clean Test', track: 'Four-class official split (6,481 images)', classes: ['Glioma', 'Meningioma', 'Pituitary', 'No tumour'], detail: 'Excludes official Testing images whose exact or near-duplicate twins appear in Training, plus verified cross-class duplicates.' },
+  { name: 'Original collection', track: '7,200 MRI slices', classes, detail: '5,600 training and 1,600 testing images in the source dataset. Related scans can occur across these partitions.' },
+  { name: 'Seed 42 benchmark', track: '2,850 selected slices', classes, detail: '2,035 training, 407 validation and 408 test images. Each detected duplicate cluster contributes one image. Patient independence is unverified.' },
 ];
 
-function Analysis({ sample, setSample }) {
+function Analysis({ sample, setSample, available }) {
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState('');
   const [error, setError] = useState('');
   const [dragging, setDragging] = useState(false);
-  const [model, setModel] = useState(models[0].name);
-  const [overlaid, setOverlaid] = useState(true);
+  const [model, setModel] = useState('mobilenetv2');
+  const [results, setResults] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [overlaid, setOverlaid] = useState(false);
   const input = useRef(null);
   const uploadRequest = useRef(0);
+  const active = useRef(null);
 
-  useEffect(() => {
-    if (sample) {
-      uploadRequest.current += 1;
-      setFile(null);
-      setError('');
-      setOverlaid(true);
+  function reset() {
+    active.current?.abort();
+    setResults(null);
+    setOverlaid(false);
+    setBusy(false);
+    setError('');
+  }
+  useEffect(() => () => active.current?.abort(), []);
+
+  async function run(compare) {
+    const controller = new AbortController();
+    active.current = controller;
+    const { signal } = controller;
+    setBusy(true);
+    setError('');
+    setResults(null);
+    setOverlaid(false);
+    try {
+      let body = file;
+      if (sample) {
+        const example = await fetch('/api/sample', { signal });
+        if (!example.ok) throw new Error('Local sample unavailable. Choose a scan instead.');
+        body = await example.blob();
+      }
+      const response = await fetch(compare ? '/api/compare' : '/api/predict?model=' + model,
+        { method: 'POST', body, signal });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail?.message || data.detail || 'Could not run the models.');
+      if (!signal.aborted) setResults(data);
+    } catch (err) {
+      if (!signal.aborted) setError(err instanceof TypeError || err instanceof SyntaxError
+        ? 'Cannot reach the local inference API. Start the server and retry.' : err.message);
+    } finally {
+      if (!signal.aborted) setBusy(false);
     }
-  }, [sample]);
+  }
 
   useEffect(() => {
     if (!file) {
@@ -56,7 +89,9 @@ function Analysis({ sample, setSample }) {
   async function selectFile(nextFile) {
     if (!nextFile) return;
     const request = ++uploadRequest.current;
-    setError('');
+    reset();
+    setFile(null);
+    setSample(false);
 
     if (!['image/png', 'image/jpeg'].includes(nextFile.type)) {
       setError('Choose a PNG or JPEG image.');
@@ -81,8 +116,7 @@ function Analysis({ sample, setSample }) {
   function openSample() {
     uploadRequest.current += 1;
     setFile(null);
-    setError('');
-    setOverlaid(true);
+    reset();
     setSample(true);
   }
 
@@ -90,16 +124,19 @@ function Analysis({ sample, setSample }) {
     uploadRequest.current += 1;
     setFile(null);
     setSample(false);
-    setError('');
+    reset();
   }
 
-  const image = sample ? illustration : preview;
+  const image = sample && available ? '/api/sample' : preview;
+  const selectedResult = results?.models.find(row => row.id === model);
+  const overlay = selectedResult?.overlay;
 
   return (
+    <>
     <div className="analysis-grid">
       <section className="analysis-controls" aria-labelledby="analysis-title">
         <h2 id="analysis-title">MRI Analysis</h2>
-        <p>Preview a local scan or explore an illustrative example.</p>
+        <p>Use one de-identified brain MRI slice. Avoid screenshots, montages and images with annotations. Other scan types can produce misleading scores.</p>
         <input
           ref={input}
           type="file"
@@ -123,19 +160,23 @@ function Analysis({ sample, setSample }) {
           }}
         >
           <ImageUp size={21} aria-hidden="true" />
-          <span><strong>Choose or drop a scan</strong><small>PNG or JPEG · up to 10 MB</small></span>
+          <span><strong>Choose or drop a scan</strong><small>8-bit PNG or JPEG · up to 10 MB</small></span>
           <ArrowUpRight size={16} aria-hidden="true" />
         </button>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="field">
           <label htmlFor="model">Model</label>
-          <select id="model" value={model} onChange={(event) => setModel(event.target.value)}>
-            {models.map(({ name }) => <option key={name}>{name}</option>)}
+          <select id="model" value={model} onChange={(event) => { reset(); setModel(event.target.value); }}>
+            {models.map(({ name, id }) => <option value={id} key={id}>{name}</option>)}
           </select>
         </div>
-        <button className="text-button" type="button" onClick={openSample}>
-          Load illustrative example <ArrowRight size={15} aria-hidden="true" />
-        </button>
+        <div className="run-actions">
+          <button className="primary" disabled={!image || busy} onClick={() => run(false)}>Run model <ArrowRight size={16}/></button>
+          <button className="compare-action" disabled={!image || busy} onClick={() => run(true)}>Compare all seven</button>
+        </div>
+        {available && <button className="text-button" type="button" onClick={openSample}>Load test image <ArrowRight size={15} /></button>}
+        {sample && available === false && <p>Test image unavailable. Choose a local file above.</p>}
+        {busy && <p role="status">Screening the image and checking model scores… Missing weights download on first use.</p>}
       </section>
 
       <section className="preview" aria-labelledby="preview-title">
@@ -150,11 +191,12 @@ function Analysis({ sample, setSample }) {
         <div className="preview-body">
           {image ? (
             <>
-              <img className={sample && !overlaid ? 'grayscale' : undefined} src={image} alt={sample ? 'Illustrative axial brain scan' : 'Selected image preview'} />
+              <img src={overlaid && overlay ? 'data:image/png;base64,' + overlay : image}
+                alt={overlaid && overlay ? 'Grad-CAM overlay for ' + names[model] : 'Selected scan'} />
               <div className="preview-caption">
-                <span aria-live="polite">{sample ? 'Illustration · no model output' : file?.name}</span>
-                {sample && (
-                  <button className="overlay-button" type="button" aria-pressed={overlaid} onClick={() => setOverlaid(!overlaid)}>Show colour</button>
+                <span aria-live="polite">{sample ? 'Kaggle test slice · Tr-gl_1022' : file?.name}</span>
+                {overlay && (
+                  <button className="overlay-button" type="button" aria-pressed={overlaid} onClick={() => setOverlaid(!overlaid)}>{overlaid ? 'Show original' : 'Show Grad-CAM'}</button>
                 )}
               </div>
             </>
@@ -165,25 +207,28 @@ function Analysis({ sample, setSample }) {
             </div>
           )}
         </div>
-        <p className="preview-note" role="status">Model predictions will be available when the inference API is connected.</p>
+        <p className="preview-note" role="status">{results ? (overlay ? names[model] + ' · Warm areas influenced the top class. Grad-CAM does not outline a tumour.' : selectedResult?.abstained ? 'Prediction withheld. No heatmap is shown.' : 'No distinct heatmap for this output.') : 'Research only · The screen checks image appearance. It cannot confirm MRI modality.'}</p>
       </section>
     </div>
+    {results && <ScanResults results={results} selected={model} names={names}
+      select={id => { setModel(id); setOverlaid(true); }} />}
+    </>
   );
 }
 
-function ModelLab() {
+function ModelLab({ metrics }) {
   return (
     <section className="lab-content" aria-labelledby="model-lab-title">
       <h2 id="model-lab-title">Model Lab</h2>
-      <p>Compare model performance on the same frozen splits once experiment results are available.</p>
+      <p>Seed 42 · 408 held-out images. Related patient slices may cross partitions.</p>
       <div className="lab-cards">
-        {models.map(({ name, role, description }) => (
+        {models.map(({ id, name, role, description }) => (
           <article key={name}>
             <Layers size={21} aria-hidden="true" />
             <p className="eyebrow">{role}</p>
             <h3>{name}</h3>
             <p>{description}</p>
-            <span className="pending">Awaiting experiment results</span>
+            <span className="pending"> {metrics?.[id] ? (metrics[id].accuracy * 100).toFixed(2) + '% accuracy · ' + metrics[id].f1.toFixed(4) + ' macro F1' : 'Metrics unavailable'}</span>
           </article>
         ))}
       </div>
@@ -216,6 +261,17 @@ export default function Workspace() {
   const [activeTab, setActiveTab] = useState(() => tabs.find(({ id }) => id === query.get('tab'))?.id ?? 'analysis');
   const [sample, setSample] = useState(() => query.get('example') === '1');
 
+  const [health, setHealth] = useState(null);
+  const [metrics, setMetrics] = useState(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    fetch('/api/health', options).then(r => r.json()).then(setHealth)
+      .catch(() => { if (!controller.signal.aborted) setHealth({ sample: false }); });
+    fetch('/api/results/summary', options).then(r => r.json()).then(setMetrics).catch(() => {});
+    return () => controller.abort();
+  }, []);
+
   function handleTabKey(event, index) {
     const nextIndex = {
       ArrowRight: (index + 1) % tabs.length,
@@ -239,7 +295,7 @@ export default function Workspace() {
           <a className="workspace-back" href="/"><ArrowLeft size={15} aria-hidden="true" /> Back to overview</a>
           <div className="workspace-heading">
             <h1 id="workspace-title">Research workspace</h1>
-            <p><FlaskConical size={15} aria-hidden="true" /> Frontend preview</p>
+            <p><FlaskConical size={15} aria-hidden="true" /> {health?.policy_version === 1 ? 'Local API online · research only' : health ? 'API unavailable' : 'Checking local API'}</p>
           </div>
           <div className="workspace-surface">
             <div className="tabs" role="tablist" aria-label="Research tools">
@@ -255,10 +311,10 @@ export default function Workspace() {
               ))}
             </div>
             <div id="panel-analysis" role="tabpanel" aria-labelledby="tab-analysis" hidden={activeTab !== 'analysis'}>
-              <Analysis sample={sample} setSample={setSample} />
+              <Analysis available={health?.sample} sample={sample} setSample={setSample} />
             </div>
             <div id="panel-models" role="tabpanel" aria-labelledby="tab-models" hidden={activeTab !== 'models'} tabIndex={0}>
-              <ModelLab />
+              <ModelLab metrics={metrics} />
             </div>
             <div id="panel-datasets" role="tabpanel" aria-labelledby="tab-datasets" hidden={activeTab !== 'datasets'} tabIndex={0}>
               <DatasetLab />

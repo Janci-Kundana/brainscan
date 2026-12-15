@@ -1,0 +1,65 @@
+"""Post-training policy for the seed-42 release. Fitting lives in experiments/."""
+from functools import lru_cache
+import json
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from src.models.checkpoints import CHECKSUMS
+
+PROFILE = Path(__file__).resolve().parents[1] / 'configs/reliability_s42.json'
+VERSION = 1
+
+
+def features(image):
+    """Spatial intensity, texture, framing and symmetry of the 224px grayscale input."""
+    x = image.numpy()[0].astype(float)
+    patches = x.reshape(7, 32, 7, 32)
+    border = np.concatenate((x[:12].ravel(), x[-12:].ravel(), x[:, :12].ravel(), x[:, -12:].ravel()))
+    gradients = np.hypot(*np.gradient(x))
+    return np.r_[patches.mean((1, 3)).ravel(), patches.std((1, 3)).ravel(),
+                 np.quantile(x, [.05, .25, .50, .75, .95, .99]),
+                 (x < .04).mean(), (x > .95).mean(), border.mean(), border.std(),
+                 np.abs(x - x[:, ::-1]).mean(), np.abs(x - x[::-1]).mean(),
+                 gradients.mean(), gradients.std(), (gradients > .10).mean()]
+
+
+def distance(values, screen):
+    z = (values - np.asarray(screen['center'])) / screen['scale']
+    return np.einsum('...i,ij,...j->...', z, np.asarray(screen['precision']), z)
+
+
+@lru_cache(maxsize=1)
+def policy():
+    profile = json.loads(PROFILE.read_text())
+    if profile['version'] != VERSION or profile['checkpoints'] != CHECKSUMS:
+        raise RuntimeError('Release weights and calibration profile do not match')
+    return profile
+
+
+class OutsideProfile(ValueError):
+    """Input was rejected before any classifier was called."""
+
+
+def screen_image(image, screen):
+    d = float(distance(features(image), screen))
+    if not np.isfinite(d) or d > screen['cutoff']:
+        raise OutsideProfile('Image outside the training scan profile. No prediction was made. '
+                             'Try an unannotated, single brain MRI slice.')
+
+
+def decision(logits, calibration, labels, *, agreement=None):
+    probs = torch.softmax(logits.detach().double() / calibration['temperature'], dim=0)
+    if not torch.isfinite(probs).all():
+        raise RuntimeError('Nonfinite prediction')
+    confidence, winner = probs.max(0)
+    reason = None
+    if agreement is not None and agreement < calibration['min_agreement']:
+        reason = 'model_disagreement'
+    elif confidence.item() < calibration['threshold']:
+        reason = 'low_confidence'
+    return dict(label=None if reason else labels[int(winner)],
+                probabilities=None if reason else dict(zip(labels, probs.tolist())),
+                confidence=confidence.item(), threshold=calibration['threshold'],
+                abstained=bool(reason), reason=reason, calibrated=True), probs
