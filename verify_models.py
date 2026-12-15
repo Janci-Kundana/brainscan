@@ -1,35 +1,51 @@
-"""Run a small local CPU check on all seven trained models."""
-import os
+"""Verify released weights on CPU using a local image or synthetic input."""
+import argparse
 from pathlib import Path
-os.chdir(Path(__file__).resolve().parent)
-os.environ["HF_HUB_OFFLINE"] = "1"
+
 import torch
-from src.data.dataset import BrainMRIDataset
-from src.data.preprocessing import build_transforms
+
+from src.data.preprocessing import build_transforms, load_grayscale_01, resize_224
+from src.models.checkpoints import ensure_checkpoint
 from src.models.kaggle_models import build_kaggle_model, list_kaggle_models
 
-torch.set_num_threads(min(4, torch.get_num_threads()))
-with torch.inference_mode():
-    for name in list_kaggle_models():
-        path = Path(f"checkpoints/kaggle_{name}_unique_clean_s42_f0_best.pt")
-        ck = torch.load(path, map_location="cpu", weights_only=True)
-        cfg = ck["config"]["model"]
-        channels = cfg["in_channels"]
-        model = build_kaggle_model(name, num_classes=4, in_channels=channels,
-                                  pretrained=False, dropout=cfg["dropout"])
-        model.load_state_dict(ck["state_dict"], strict=True)
-        model.eval()
-        data = BrainMRIDataset(
-            manifest_path="data/manifests/dataset_manifest.csv",
-            split_path="data/manifests/splits_kaggle_unique_clean.csv",
-            split="test", fold=0, dataset_filter="kaggle",
-            transform=build_transforms("test", in_channels=channels,
-                                       mean=ck["norm_mean"], std=ck["norm_std"]))
-        if len(data) != 408 or ck["model_name"] != name:
-            raise ValueError(f"Unexpected split or checkpoint for {name}")
-        image, _, image_id = data[0]
-        p = model(image.unsqueeze(0)).softmax(dim=1)
-        if p.shape != (1, 4) or not torch.isfinite(p).all():
-            raise ValueError(f"Invalid output for {name}")
-        print(f"PASS {name} | {image_id} | {ck['class_names'][p.argmax().item()]}")
-        del model, ck
+
+@torch.inference_mode()
+def verify(name, image):
+    ck = torch.load(ensure_checkpoint(name), map_location="cpu", weights_only=True)
+    if ck["model_name"] != name:
+        raise ValueError(f"Unexpected checkpoint for {name}")
+    cfg = ck["config"]["model"]
+    channels = cfg["in_channels"]
+    model = build_kaggle_model(name, num_classes=4, in_channels=channels,
+                               pretrained=False, dropout=cfg["dropout"])
+    model.load_state_dict(ck["state_dict"], strict=True)
+    model.eval()
+    transform = build_transforms("test", in_channels=channels,
+                                 mean=ck["norm_mean"], std=ck["norm_std"])
+    p = model(transform(image.clone()).unsqueeze(0)).softmax(dim=1)
+    if p.shape != (1, 4) or not torch.isfinite(p).all():
+        raise ValueError(f"Invalid output for {name}")
+    return ck["class_names"][p.argmax().item()]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model", choices=list_kaggle_models(), help="Check only this model")
+    parser.add_argument("--image", type=Path, help="Use a local MRI image instead of the default input")
+    args = parser.parse_args()
+    torch.set_num_threads(min(4, torch.get_num_threads()))
+    sample = Path(__file__).resolve().parent / "Kaggle_Dataset/Training/glioma/Tr-gl_1022.jpg"
+    path = args.image or (sample if sample.is_file() else None)
+    if path is None:
+        print("Using synthetic input for a smoke test. No accuracy is measured.")
+        image = torch.linspace(0, 1, 224 * 224).reshape(1, 224, 224)
+    else:
+        print(f"Using {path} for research only.")
+        image = torch.from_numpy(resize_224(load_grayscale_01(path))).unsqueeze(0)
+    for name in [args.model] if args.model else list_kaggle_models():
+        label = verify(name, image)
+        print(f"PASS {name}" + (f" | {label}" if path else ""))
+
+
+if __name__ == "__main__":
+    main()

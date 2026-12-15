@@ -8,16 +8,20 @@ All seven models used fold 0 of the frozen unique split. The [benchmark table](r
 
 ConvNeXt V2-Tiny and DINOv3 ConvNeXt-Tiny ran on Apple MPS. MedViT V2-Tiny used the [Kaggle GPU training script](experiments/kaggle_models/medvit_kaggle.py) and reached its best validation macro F1 at epoch 40.
 
-### Verify the saved models
+### Run the trained models
 
-The dataset and weights are distributed separately. Copy the team's `Kaggle_Dataset/` and `checkpoints/` folders into the repository root. In a Python 3.11 virtual environment, run the following commands.
+In a Python 3.11 virtual environment at the repository root, run:
 
 ```bash
 python -m pip install -r requirements-inference.txt
 python verify_models.py
 ```
 
-The script loads each checkpoint on CPU and checks its output on one test image. It does not download weights or start training.
+The first run downloads missing seed-42 checkpoints from [GitHub Releases](https://github.com/Janci-Kundana/brainscan/releases/tag/v1.0.0) into `checkpoints/` (about 472 MiB for all seven). The script checks SHA-256 before loading each model. Later runs work offline. If a local file differs from the release, move it to a backup location before retrying. The script preserves existing files.
+
+To download and check only one model, run `python verify_models.py --model mobilenetv2`. Add `--image path/to/scan.jpg` for a local research image. Without an image, the script uses a sample from the local dataset when available, otherwise a synthetic tensor. A PASS means inference worked. It does not measure accuracy.
+
+For a full benchmark, supply the [Kaggle dataset](https://www.kaggle.com/datasets/masoudnickparvar/brain-tumor-mri-dataset) under `Kaggle_Dataset/`. The DINOv3 model uses Meta's DINOv3 weights and is subject to the [DINOv3 license](licenses/DINOv3-LICENSE.md).
 
 ## Scope & Pipeline (100% Kaggle Dataset, Orientation-Invariant Leak-Free)
 - **Phase 0–1 (Kaggle Inventory & EDA):** Unified inventory and quality audit (`7,200` Kaggle Brain Tumor MRI v2 images across `glioma`, `meningioma`, `notumor`, `pituitary`, `0` corrupt) with upright + H-Flip/V-Flip/Rot180 perceptual hashes in `src/data/inventory.py`, [dataset_card.json](data/manifests/dataset_card.json), and [notebooks/01_eda.ipynb](notebooks/01_eda.ipynb).
