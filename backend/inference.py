@@ -9,7 +9,8 @@ import numpy as np
 import torch
 from PIL import Image, ImageOps
 
-from backend.reliability import OutsideProfile, decision, policy, screen_image
+from backend.reliability import OutsideProfile, decision, policy, screen_image, zscore_policy
+from backend.normalization import normalize_foreground
 from src.data.preprocessing import build_transforms, resize_224
 from src.models.checkpoints import ensure_checkpoint
 from src.models.kaggle_models import build_kaggle_model, get_default_cam_layer, list_kaggle_models
@@ -76,9 +77,10 @@ def heatmap(score, features, image):
     return base64.b64encode(out.getvalue()).decode('ascii')
 
 
-def predict(name, image):
+def predict(name, image, *, normalized=None):
     net, transform, target = load(name)
-    x = transform(image.clone()).unsqueeze(0)
+    profile = zscore_policy() if normalized is not None else policy()
+    x = transform((normalized if normalized is not None else image).clone()).unsqueeze(0)
     features = []
 
     def capture(module, inputs, output):
@@ -92,7 +94,7 @@ def predict(name, image):
         ms = (perf_counter() - start) * 1000
     finally:
         handle.remove()
-    row, probs = decision(logits, policy()[name], LABELS)
+    row, probs = decision(logits, profile[name], LABELS)
     overlay = None
     if not row['abstained']:
         overlay = heatmap(logits[int(probs.argmax())], features[0], image)
@@ -100,24 +102,26 @@ def predict(name, image):
     return row, probs
 
 
-def combine(probabilities):
+def combine(probabilities, *, zscore=False):
     # Include every calibrated distribution, even when a member withholds its label.
     stack = torch.stack(probabilities)
     mean = stack.mean(0)
     winner = mean.argmax()
     votes = int((stack.argmax(1) == winner).sum())
-    result, _ = decision(mean.clamp_min(1e-12).log(), policy()['ensemble'], LABELS,
+    config = (zscore_policy() if zscore else policy())['ensemble']
+    result, _ = decision(mean.clamp_min(1e-12).log(), config, LABELS,
                          agreement=votes)
-    result.update(agreement=votes, min_agreement=policy()['ensemble']['min_agreement'])
+    result.update(agreement=votes, min_agreement=config['min_agreement'])
     return result
 
 
-def analyze(data, names):
+def analyze(data, names, *, zscore=False):
     with LOCK:
         image = decode(data)
         screen_image(image, policy()['screen'])
-        rows, probs = zip(*(predict(name, image) for name in names))
-        result = {'models': rows, 'screen': 'passed'}
+        normalized = normalize_foreground(image) if zscore else None
+        rows, probs = zip(*(predict(name, image, normalized=normalized) for name in names))
+        result = {'models': rows, 'screen': 'passed', 'zscore': zscore}
         if len(rows) > 1:
-            result['ensemble'] = combine(probs)
+            result['ensemble'] = combine(probs, zscore=zscore)
         return result

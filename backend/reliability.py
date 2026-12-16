@@ -7,8 +7,10 @@ import numpy as np
 import torch
 
 from src.models.checkpoints import CHECKSUMS
+from backend.normalization import REFERENCE
 
 PROFILE = Path(__file__).resolve().parents[1] / 'configs/reliability_s42.json'
+ZSCORE_PROFILE = PROFILE.with_name('reliability_s42_zscore.json')
 VERSION = 1
 
 
@@ -35,6 +37,18 @@ def policy():
     profile = json.loads(PROFILE.read_text())
     if profile['version'] != VERSION or profile['checkpoints'] != CHECKSUMS:
         raise RuntimeError('Release weights and calibration profile do not match')
+    return profile
+
+
+@lru_cache(maxsize=1)
+def zscore_policy():
+    profile = json.loads(ZSCORE_PROFILE.read_text())
+    base = policy()
+    for key in ('version', 'checkpoints', 'split_sha256', 'val_screen_pass'):
+        if profile[key] != base[key]:
+            raise RuntimeError('Mismatched Z-score calibration profile')
+    if tuple(profile['reference']) != REFERENCE:
+        raise RuntimeError('Mismatched Z-score intensity reference')
     return profile
 
 

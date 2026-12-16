@@ -322,6 +322,14 @@ html:has(.scan-inspection[open]) { overflow: hidden; }
 .upload small { color: var(--muted); font-size: 12px; }
 .analysis-controls .error { color: #ffaea4; margin-top: 8px; }
 .field { display: grid; gap: 7px; margin-block: 21px; }
+.zscore-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; font-weight: 700; cursor: pointer; }
+.zscore-option small { color: var(--accent); font-weight: 500; margin-left: 4px; }
+.zscore-option input { appearance: none; flex: none; width: 42px; height: 24px; margin: 0; padding: 3px; border-radius: 16px; border: 1px solid #78918b; background: #203239; cursor: pointer; }
+.zscore-option input::before { content: ''; display: block; width: 16px; height: 16px; background: #eaf1eb; border-radius: 50%; }
+.zscore-option input:checked { background: var(--accent); border-color: var(--accent); }
+.zscore-option input:checked::before { transform: translateX(18px); background: #10201c; }
+.zscore-option input:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+#zscore-info { font-size: 13px; margin: 6px 0 18px; }
 .field label { color: #c9d7d4; font-size: 13px; font-weight: 700; }
 .field select { width: 100%; border: 1px solid #3a5051; background: #0a151a; border-radius: 4px; color: #eaf1eb; font-size: 14px; padding: 11px; }
 .text-button { min-height: 38px; display: inline-flex; align-items: center; gap: 8px; background: transparent; padding: 0; border: 0; color: #c6d4cc; font-size: 13px; font-weight: 750; }

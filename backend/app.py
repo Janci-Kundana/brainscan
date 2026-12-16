@@ -38,7 +38,7 @@ def sample():
     return FileResponse(SAMPLE)
 
 
-async def run(request, names):
+async def run(request, names, zscore):
     if request.headers.get('content-type', '').split(';')[0] not in ('image/jpeg', 'image/png'):
         raise HTTPException(415, 'Upload a PNG or JPEG.')
     data = bytearray()
@@ -47,7 +47,7 @@ async def run(request, names):
             raise HTTPException(413, 'Choose a file up to 10 MB.')
         data.extend(chunk)
     try:
-        return await run_in_threadpool(analyze, data, names)
+        return await run_in_threadpool(analyze, data, names, zscore=zscore)
     except OutsideProfile as exc:
         raise HTTPException(422, detail={'reason': 'outside_profile', 'message': str(exc)}) from exc
     except ValueError as exc:
@@ -60,15 +60,15 @@ async def run(request, names):
 
 
 @app.post('/api/predict')
-async def single(request: Request, model: str):
+async def single(request: Request, model: str, zscore: bool = False):
     if model not in MODELS:
         raise HTTPException(422, 'Select a supported model.')
-    return await run(request, [model])
+    return await run(request, [model], zscore)
 
 
 @app.post('/api/compare')
-async def compare(request: Request):
-    return await run(request, MODELS)
+async def compare(request: Request, zscore: bool = False):
+    return await run(request, MODELS, zscore)
 
 
 dist = ROOT / 'frontend/dist'

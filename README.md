@@ -2,6 +2,8 @@
 
 > **Research prototype — not for clinical use.** This project is for learning and research only and must never be used for clinical decisions.
 
+[Research results and evaluation instructions](docs/study/README.md) cover three seeds, external MRI cohorts, robustness, preprocessing and calibration. See also the [project and literature comparison](docs/Final_Project_Comparison.md).
+
 ## Local web workspace
 
 Install Python 3.11 and Node.js 22.12+ with npm. With Git installed, run
@@ -30,6 +32,8 @@ python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
 Open [MRI Analysis](http://127.0.0.1:8000/analysis/). Upload a de-identified 8-bit PNG or JPEG slice (10 MiB maximum, up to 12 megapixels) or use the test image if the dataset is installed. Missing release weights download on first use. The service processes uploads in memory on CPU. Keep the server local. For frontend development, run `npm --prefix frontend run dev` alongside the API.
 
 - **Run model** returns calibrated class scores and a Grad-CAM overlay when the model accepts the image.
+- **Z-score normalization** is experimental and off by default. It works with both run buttons. Change it and rerun the same scan to compare. The original upload is screened first and remains the background for Grad-CAM. The optional step matches foreground brightness and contrast (pixels above 10/255) to the training reference before each model's standard transforms. It uses a separate validation calibration profile. Scores may still be overconfident on external scans.
+  Both prediction endpoints accept the query parameter `zscore=true` and return the applied boolean setting. To reproduce the optional profile from local validation images, run `python -m experiments.fit_zscore new_profile.json` from the repository root with the full research dependencies.
 - **Compare all seven** averages the seven calibrated distributions, then applies ensemble temperature scaling. Agreement counts each model’s top choice before its individual cutoff. Select a row to switch heatmaps. Times measure the forward pass only.
 - **Model Lab** reads the saved seed-42 results. **Dataset Lab** explains the split.
 

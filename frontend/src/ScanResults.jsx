@@ -28,7 +28,7 @@ export default function ScanResults({ results, selected, select, names }) {
   const { ensemble, models } = results;
   const current = models.find(row => row.id === selected) || models[0];
   return <section className="scan-results" aria-label="Inference results">
-    <p className="score-warning">Image profile passed · Scores were calibrated on validation slices. Even unanimous predictions can be wrong. Research only.</p>
+    <p className="score-warning"><strong>Z-score {results.zscore ? 'on (experimental)' : 'off'}</strong> · Image profile passed · Scores were calibrated on validation slices and may be overconfident on other datasets. Research only.</p>
     {ensemble && <div className="mean-result">
       <div><p className="eyebrow">Calibrated ensemble</p><h2>{ensemble.abstained ? 'Prediction withheld' : labels[ensemble.label]}</h2>
         <p>{ensemble.agreement} of {models.length} models agreed on the leading class before individual cutoffs.</p></div>

@@ -105,3 +105,63 @@ def test_colour_and_transparency_are_screened():
         result = client.post('/api/compare', content=buf.getvalue(), headers={'Content-Type':'image/png'})
         assert result.status_code == 422
         assert result.json()['detail']['reason'] == 'outside_profile'
+
+
+def test_foreground_matching():
+    from backend.normalization import REFERENCE, normalize_foreground
+    image = torch.tensor([[[0., 10., 30., 200.]]]) / 255
+    original = image.clone()
+    result = normalize_foreground(image) * 255
+    mean, std = REFERENCE
+    assert torch.allclose(result, torch.tensor([[[0., 10., mean - std, mean + std]]]))
+    assert torch.equal(image, original)
+    flat = torch.full_like(image, .5)
+    assert torch.equal(normalize_foreground(flat), flat)
+
+
+def test_zscore_screen_before_normalizing():
+    buf = io.BytesIO()
+    grid = np.indices((224, 224)).sum(0) % 2
+    Image.fromarray((grid * 255).astype('uint8')).save(buf, format='PNG')
+    with patch('backend.inference.normalize_foreground') as norm, patch('backend.inference.load') as load:
+        for endpoint in ('compare?zscore=true', 'predict?model=cnn&zscore=true'):
+            response = client.post('/api/' + endpoint, content=buf.getvalue(), headers={'Content-Type':'image/png'})
+            assert response.status_code == 422
+            assert response.json()['detail']['reason'] == 'outside_profile'
+        norm.assert_not_called()
+        load.assert_not_called()
+    assert post('compare?zscore=unknown', buf.getvalue()).status_code == 422
+
+
+@unittest.skipUnless(SAMPLE.exists() and all((DIRECTORY / f).exists() for f in CHECKSUMS),
+                     'Requires the test image and release checkpoints')
+def test_zscore_live_comparison():
+    from backend.reliability import zscore_policy
+    from backend.normalization import normalize_foreground
+    from backend.inference import decode, load
+    data = SAMPLE.read_bytes()
+    plain = post('predict?model=cnn', data).json()
+    assert plain['zscore'] is False
+    with patch('backend.inference.normalize_foreground', wraps=normalize_foreground) as norm:
+        result = post('compare?zscore=true', data).json()
+        norm.assert_called_once()
+    assert result['zscore'] is True and result['screen'] == 'passed'
+    assert [r['id'] for r in result['models']] == list(MODELS)
+    probs = []
+    x = normalize_foreground(decode(data))
+    for row in result['models']:
+        name = row['id']
+        net, transform, _ = load(name)
+        with torch.no_grad():
+            logits = net(transform(x).unsqueeze(0))[0]
+        expected, p = decision(logits, zscore_policy()[name], LABELS)
+        probs.append(p)
+        for key in expected:
+            assert row[key] == expected[key]
+        if row['abstained']:
+            assert row['overlay'] is None
+    assert result['ensemble'] == combine(probs, zscore=True)
+    single = post('predict?model=cnn&zscore=true', data).json()
+    assert single['zscore'] and single['models'][0]['confidence'] == result['models'][0]['confidence']
+    again = post('predict?model=cnn&zscore=false', data).json()
+    assert again['models'][0]['confidence'] == plain['models'][0]['confidence']

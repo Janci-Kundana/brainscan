@@ -32,6 +32,7 @@ function Analysis({ sample, setSample, available }) {
   const [error, setError] = useState('');
   const [dragging, setDragging] = useState(false);
   const [model, setModel] = useState('mobilenetv2');
+  const [zscore, setZscore] = useState(false);
   const [results, setResults] = useState(null);
   const [busy, setBusy] = useState(false);
   const [overlaid, setOverlaid] = useState(false);
@@ -63,10 +64,13 @@ function Analysis({ sample, setSample, available }) {
         if (!example.ok) throw new Error('Local sample unavailable. Choose a scan instead.');
         body = await example.blob();
       }
-      const response = await fetch(compare ? '/api/compare' : '/api/predict?model=' + model,
+      const query = new URLSearchParams({ zscore: String(zscore) });
+      if (!compare) query.set('model', model);
+      const response = await fetch((compare ? '/api/compare?' : '/api/predict?') + query,
         { method: 'POST', body, signal });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail?.message || data.detail || 'Could not run the models.');
+      if (data.zscore !== zscore) throw new Error('Restart the local server to use this normalization setting.');
       if (!signal.aborted) setResults(data);
     } catch (err) {
       if (!signal.aborted) setError(err instanceof TypeError || err instanceof SyntaxError
@@ -170,6 +174,13 @@ function Analysis({ sample, setSample, available }) {
             {models.map(({ name, id }) => <option value={id} key={id}>{name}</option>)}
           </select>
         </div>
+        <label className="zscore-option">
+          <span>Z-score normalization <small>Experimental</small></span>
+          <input type="checkbox" role="switch" checked={zscore}
+            aria-label="Z-score normalization" aria-describedby="zscore-info"
+            onChange={event => { reset(); setZscore(event.target.checked); }} />
+        </label>
+        <p id="zscore-info">Adjusts scan brightness and contrast after screening. Results may improve or worsen.</p>
         <div className="run-actions">
           <button className="primary" disabled={!image || busy} onClick={() => run(false)}>Run model <ArrowRight size={16}/></button>
           <button className="compare-action" disabled={!image || busy} onClick={() => run(true)}>Compare all seven</button>
