@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { ArrowDown, ArrowDownRight, ArrowRight, ArrowUpRight, Crosshair, RotateCcw, ShieldAlert, X } from 'lucide-react';
+import { ArrowDown, ArrowDownRight, ArrowRight, ArrowUpRight, Crosshair, ShieldAlert, X } from 'lucide-react';
 import { SiteFooter, SiteHeader } from './SiteChrome.jsx';
 import ResearchGallery from './ResearchGallery.jsx';
 import DecodeText from './DecodeText.jsx';
@@ -40,10 +40,6 @@ const methods = [
   },
 ];
 
-function ThemeTransition({ to }) {
-  return <div className="theme-transition" data-theme-transition={to} aria-hidden="true" />;
-}
-
 function Methodology() {
   return (
     <section id="methodology" className="methodology-chapter" aria-labelledby="method-title">
@@ -51,28 +47,25 @@ function Methodology() {
         <h2 id="method-title" data-reveal><DecodeText text="How we test" /></h2>
       </div>
       {methods.map(({ id, label, title, detail, image, alt, caption }) => (
-        <React.Fragment key={id}>
-          {id !== 'audit' && <ThemeTransition to={id === 'models' ? 'light' : 'dark'} />}
-          <article className={`story-scene method-chapter method-${id}${id === 'models' ? ' light-section light-story' : ''}`} aria-labelledby={`method-title-${id}`}>
-            <figure className="story-image" data-image-motion>
-              <div className="story-art">
-                <img src={image} alt={alt} loading="lazy" data-anime-image="chapter" />
-                {id === 'audit' && <span className="film-markers" aria-hidden="true" />}
-                {id === 'explain' && <span className="focus-target" aria-hidden="true" />}
-              </div>
-              {id === 'audit' && <span className="chapter-scan" aria-hidden="true" />}
-              <span className="crt-signal" aria-hidden="true" />
-              <figcaption>{caption}</figcaption>
-            </figure>
-            <div className="story-layout shell">
-              <div className="method-copy chapter-copy" data-reveal>
-                <p className="eyebrow">{label}</p>
-                <h3 id={`method-title-${id}`}><DecodeText text={title} /></h3>
-                <p>{detail}</p>
-              </div>
+        <article key={id} className={`story-scene method-chapter method-${id}${id === 'models' ? ' split-story' : ''}`} aria-labelledby={`method-title-${id}`}>
+          <figure className="story-image" data-image-motion>
+            <div className="story-art">
+              <img src={image} alt={alt} loading="lazy" data-anime-image="chapter" />
+              {id === 'audit' && <span className="film-markers" aria-hidden="true" />}
+              {id === 'explain' && <span className="focus-target" aria-hidden="true" />}
             </div>
-          </article>
-        </React.Fragment>
+            {id === 'audit' && <span className="chapter-scan" aria-hidden="true" />}
+            <span className="crt-signal" aria-hidden="true" />
+            <figcaption>{caption}</figcaption>
+          </figure>
+          <div className="story-layout shell">
+            <div className="method-copy chapter-copy" data-reveal>
+              <p className="eyebrow">{label}</p>
+              <h3 id={`method-title-${id}`}><DecodeText text={title} /></h3>
+              <p>{detail}</p>
+            </div>
+          </div>
+        </article>
       ))}
     </section>
   );
@@ -85,15 +78,6 @@ export default function LandingPage() {
   const inspectionRef = useRef(null);
   const hotspotRef = useRef(null);
   useLandingMotion(pageRef, heroRef, canvasRef);
-
-  function replayIntro() {
-    const introAnimations = ['arrive', 'title-reveal', 'scene-reveal', 'hero-scan'];
-    for (const animation of heroRef.current.getAnimations({ subtree: true })) {
-      if (!introAnimations.includes(animation.animationName)) continue;
-      animation.currentTime = 0;
-      animation.play();
-    }
-  }
 
   return (
     <div id="top" className="landing" ref={pageRef}>
@@ -125,9 +109,6 @@ export default function LandingPage() {
               <p className="hero-summary">Explore how data leakage affects brain tumour classification and what models focus on in MRI scans.</p>
               <div className="hero-actions">
                 <a className="primary" href="/analysis/">Open MRI Analysis <ArrowUpRight size={17} aria-hidden="true" /></a>
-                <button className="secondary replay-intro" type="button" onClick={replayIntro}>
-                  <RotateCcw size={15} aria-hidden="true" /> Replay intro
-                </button>
               </div>
               <p className="clinical-note"><ShieldAlert size={15} aria-hidden="true" /> Research prototype · not for clinical use</p>
             </div>
@@ -152,8 +133,7 @@ export default function LandingPage() {
           </div>
         </dialog>
 
-        <ThemeTransition to="light" />
-        <section id="research" className="story-scene research-chapter light-section light-story" aria-labelledby="research-title">
+        <section id="research" className="story-scene research-chapter split-story" aria-labelledby="research-title">
           <figure className="story-image" data-image-motion>
             <div className="story-art">
               <img src={lightSuiteImage} alt="Illustrative MRI scanner and patient bed in a sunlit imaging suite" data-anime-image="chapter" />
@@ -163,7 +143,6 @@ export default function LandingPage() {
           </figure>
           <div className="story-layout shell">
             <div className="chapter-copy" data-reveal>
-              <p className="eyebrow">The research question</p>
               <h2 id="research-title"><DecodeText text="What happens when scans overlap?" /></h2>
               <p>Test scores can look better when the model has already seen a near-duplicate scan or another slice from the same patient during training.</p>
               <p>BrainScan AI compares image-level splits with grouped splits to measure how much this overlap affects evaluation.</p>
@@ -172,29 +151,24 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <ThemeTransition to="dark" />
         <Methodology />
 
-        <ThemeTransition to="light" />
-        <section id="datasets" className="dataset-chapter light-section" aria-labelledby="dataset-title">
+        <section id="datasets" className="dataset-chapter" aria-labelledby="dataset-title">
           <div className="dataset-layout shell" data-reveal>
             <div className="chapter-copy">
               <h2 id="dataset-title"><DecodeText text="Kaggle MRI Benchmark." /></h2>
-              <p>Four-class brain tumour classification (glioma, meningioma, pituitary, no tumour) audited for exact and near-duplicate cross-split leakage.</p>
-              <a className="chapter-link" href="/analysis/?tab=datasets">Open Dataset Lab <ArrowRight size={16} aria-hidden="true" /></a>
+              <p>The original Kaggle dataset contains 7,200 MRI slices. We removed duplicates with conflicting labels and kept one slice per remaining duplicate group. That left 2,850 slices for the benchmark.</p>
             </div>
             <dl className="dataset-comparison">
-              <div><dt>Kaggle Cleaned Split</dt><dd>2,850 selected slices · 4 classes · 408 test images</dd></div>
-              <div><dt>Original collection</dt><dd>7,200 images · 5,600 training and 1,600 testing</dd></div>
+              <div><dt>Original Kaggle dataset</dt><dd>7,200 MRI slices · 4 classes</dd></div>
+              <div><dt>Benchmark after removing duplicates</dt><dd>2,850 slices · 2,035 training · 407 validation · 408 test</dd></div>
             </dl>
           </div>
         </section>
 
-        <ThemeTransition to="dark" />
         <ResearchGallery />
 
-        <ThemeTransition to="light" />
-        <section className="light-section" aria-labelledby="cta-title">
+        <section aria-labelledby="cta-title">
           <div className="landing-cta shell" data-reveal>
             <div>
               <h2 id="cta-title">Explore the MRI viewer.</h2>
@@ -206,7 +180,6 @@ export default function LandingPage() {
             </div>
           </div>
         </section>
-        <ThemeTransition to="dark" />
       </main>
 
       <SiteFooter />

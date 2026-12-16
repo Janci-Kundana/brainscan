@@ -28,27 +28,28 @@ export default function ScanResults({ results, selected, select, names }) {
   const { ensemble, models } = results;
   const current = models.find(row => row.id === selected) || models[0];
   return <section className="scan-results" aria-label="Inference results">
-    <p className="score-warning"><strong>Z-score {results.zscore ? 'on (experimental)' : 'off'}</strong> · Image profile passed · Scores were calibrated on validation slices and may be overconfident on other datasets. Research only.</p>
+    <p className="score-warning">For research only. Image screening cannot verify that the upload is an MRI. Scores may be overconfident on other datasets.</p>
     {ensemble && <div className="mean-result">
       <div><p className="eyebrow">Calibrated ensemble</p><h2>{ensemble.abstained ? 'Prediction withheld' : labels[ensemble.label]}</h2>
         <p>{ensemble.agreement} of {models.length} models agreed on the leading class before individual cutoffs.</p></div>
       <Distribution result={ensemble} />
     </div>}
-    <div className="result-grid">
-      <div>
-        <h3>{ensemble ? 'Compare models' : 'Model output'}</h3>
-        <p>{ensemble ? 'Select a model to inspect its result. The ensemble averages all seven score distributions.' : 'CPU time covers the forward pass.'}</p>
+    <div className={ensemble ? 'result-grid' : undefined}>
+      {ensemble && <div>
+        <h3>Compare models</h3>
         {models.map(row => <button type="button" key={row.id} className="result-row"
           aria-pressed={row.id === current.id} onClick={() => select(row.id)}>
           <span>{names[row.id]}<small>{row.inference_ms} ms · CPU</small></span>
           <span>{row.abstained ? 'Withheld' : labels[row.label]}</span><strong>{row.abstained ? '—' : pct(row.confidence)}</strong>
         </button>)}
-      </div>
-      <div>
-        <p className="eyebrow">{names[current.id]}</p>
-        <h3>{current.abstained ? 'Prediction withheld' : labels[current.label]}</h3>
+      </div>}
+      <div className={ensemble ? undefined : 'result-grid'}>
+        <div>
+          <p className="eyebrow">{names[current.id]}</p>
+          <h2>{current.abstained ? 'Prediction withheld' : labels[current.label]}</h2>
+          {!ensemble && <p>{current.inference_ms} ms · CPU forward pass</p>}
+        </div>
         <Distribution result={current} />
-        <p>The image screen can miss unrelated uploads. Do not use these results for medical decisions.</p>
       </div>
     </div>
   </section>;

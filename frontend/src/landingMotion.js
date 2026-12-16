@@ -28,7 +28,6 @@ export function useLandingMotion(pageRef, heroRef, canvasRef) {
       let height = 0;
       let pointerX = 0;
       let pointerY = 0;
-      let lastScroll = window.scrollY;
 
       const particles = Array.from({ length: 56 }, (_, index) => ({
         x: (index * .6180339) % 1,
@@ -85,8 +84,6 @@ export function useLandingMotion(pageRef, heroRef, canvasRef) {
 
       const images = Array.from(page.querySelectorAll('[data-image-motion]'));
       const visibleImages = new Set();
-      const themeTransitions = page.querySelectorAll('[data-theme-transition]');
-      const visibleTransitions = new Set();
 
       function paintScroll() {
         scrollFrame = 0;
@@ -95,16 +92,10 @@ export function useLandingMotion(pageRef, heroRef, canvasRef) {
           const progress = Math.min(1, Math.max(0, (window.innerHeight - top) / (window.innerHeight + height)));
           image.style.setProperty('--image-progress', progress.toFixed(3));
         }
-        for (const transition of visibleTransitions) {
-          const { top, height } = transition.getBoundingClientRect();
-          const progress = Math.min(1, Math.max(0, 1 - (top + height / 2) / window.innerHeight));
-          transition.style.setProperty('--theme-edge', `${(34 + progress * 32).toFixed(2)}%`);
-          transition.style.setProperty('--theme-glow', `${(12 + progress * 76).toFixed(2)}%`);
-        }
       }
 
       function requestScrollFrame() {
-        if (!scrollFrame && (visibleImages.size || visibleTransitions.size)) {
+        if (!scrollFrame && visibleImages.size) {
           scrollFrame = requestAnimationFrame(paintScroll);
         }
       }
@@ -118,14 +109,6 @@ export function useLandingMotion(pageRef, heroRef, canvasRef) {
         requestScrollFrame();
       });
       images.forEach((image) => imageVisibility.observe(image));
-      const themeVisibility = new IntersectionObserver((entries) => {
-        for (const { target, isIntersecting } of entries) {
-          if (isIntersecting) visibleTransitions.add(target);
-          else visibleTransitions.delete(target);
-        }
-        requestScrollFrame();
-      });
-      themeTransitions.forEach((transition) => themeVisibility.observe(transition));
 
       const revealImages = page.querySelectorAll('[data-anime-image]');
       const enteredImages = new Set();
@@ -173,30 +156,6 @@ export function useLandingMotion(pageRef, heroRef, canvasRef) {
         image.setAttribute('data-anime-pending', '');
         imageEntrance.observe(image);
       }
-      const marquee = page.querySelector('[data-marquee]');
-      const belt = marquee.querySelector('.marquee-belt');
-      const marqueeAnimation = belt.animate(
-        [{ transform: 'translateX(0)' }, { transform: 'translateX(-50%)' }],
-        { duration: 26000, iterations: Infinity },
-      );
-      marqueeAnimation.currentTime = 13000;
-      marqueeAnimation.pause();
-      const marqueeVisibility = new IntersectionObserver(([entry]) => {
-        if (entry.isIntersecting) marqueeAnimation.play();
-        else marqueeAnimation.pause();
-      });
-      marqueeVisibility.observe(marquee);
-
-      function onScroll() {
-        const nextScroll = window.scrollY;
-        const direction = Math.sign(nextScroll - lastScroll);
-        if (direction && marqueeAnimation.playbackRate !== direction) {
-          marqueeAnimation.updatePlaybackRate(direction);
-        }
-        lastScroll = nextScroll;
-        requestScrollFrame();
-      }
-
       const reveal = new IntersectionObserver((entries) => {
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
@@ -227,7 +186,7 @@ export function useLandingMotion(pageRef, heroRef, canvasRef) {
       }, { signal });
       window.addEventListener('resize', sizeScene, { signal });
       window.addEventListener('resize', requestScrollFrame, { signal });
-      window.addEventListener('scroll', onScroll, { passive: true, signal });
+      window.addEventListener('scroll', requestScrollFrame, { passive: true, signal });
       document.addEventListener('visibilitychange', requestFrame, { signal });
 
       sizeScene();
@@ -235,20 +194,13 @@ export function useLandingMotion(pageRef, heroRef, canvasRef) {
         controller.abort();
         visibility.disconnect();
         imageVisibility.disconnect();
-        themeVisibility.disconnect();
         imageEntrance.disconnect();
         for (const image of revealImages) image.removeAttribute('data-anime-pending');
         for (const animation of imageReveals) animation.revert();
         for (const animation of imageWashes.values()) animation.revert();
-        marqueeVisibility.disconnect();
         reveal.disconnect();
-        marqueeAnimation.cancel();
         cancelAnimationFrame(frame);
         cancelAnimationFrame(scrollFrame);
-        for (const transition of themeTransitions) {
-          transition.style.removeProperty('--theme-edge');
-          transition.style.removeProperty('--theme-glow');
-        }
         for (const image of images) {
           image.removeAttribute('data-image-visible');
           image.style.removeProperty('--image-progress');

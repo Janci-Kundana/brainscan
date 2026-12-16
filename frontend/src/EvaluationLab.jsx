@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import './evaluation.css';
 
 const base = '/evaluation/';
-const labelName = (label) => label === 'notumor' ? 'No tumour' : label;
+const classNames = { glioma: 'Glioma', meningioma: 'Meningioma', notumor: 'No tumour', pituitary: 'Pituitary' };
+const labelName = (label) => classNames[label] ?? label;
 const percent = (value) => value == null ? '—' : `${(100 * value).toFixed(1)}%`;
 
 function useReport(url) {
@@ -41,45 +42,91 @@ function ErrorExplorer({ evidence, labels, modelNames, release }) {
   const [cell, setCell] = useState(null);
   const run = evidence[name];
   const selected = cell && run.examples.filter((row) => row.true === cell.truth && row.predicted === cell.prediction);
+  const total = run.per_class.reduce((sum, row) => sum + row.support, 0);
   return (
-    <section aria-labelledby="error-explorer-title">
-      <h3 id="error-explorer-title">Classification error explorer</h3>
-      <label htmlFor="evaluation-model">Evaluation model</label>
-      <select id="evaluation-model" value={name} onChange={(event) => { setName(event.target.value); setCell(null); }}>
-        {names.map((model) => <option key={model} value={model}>{modelNames[model] ?? model}</option>)}
-      </select>
-      {release && <p>The confusion matrix uses the original benchmark predictions before screening and abstention.</p>}
-      <p>Accuracy {percent(run.accuracy)} · Macro-F1 {percent(run.macro_f1)}</p>
-      <div className="evaluation-table"><table>
-        <caption>Per-class performance</caption>
-        <thead><tr><th scope="col">Class</th><th scope="col">Precision</th><th scope="col">Recall</th><th scope="col">F1</th><th scope="col">Cases</th></tr></thead>
-        <tbody>{run.per_class.map((row) => <tr key={row.label}><th scope="row">{labelName(row.label)}</th>
-          <td>{percent(row.precision)}</td><td>{percent(row.recall)}</td><td>{percent(row.f1)}</td><td>{row.support}</td></tr>)}</tbody>
-      </table></div>
-      <div className="evaluation-table"><table>
-        <caption>Confusion matrix · rows are true labels, columns are predictions</caption>
-        <thead><tr><th scope="col">True label</th>{labels.map((label) => <th scope="col" key={label}>{labelName(label)}</th>)}</tr></thead>
-        <tbody>{run.confusion.map((row, i) => <tr key={labels[i]}><th scope="row">{labelName(labels[i])}</th>
-          {row.map((count, j) => <td key={labels[j]}>{count ? (
-            <button type="button" aria-pressed={cell?.truth === labels[i] && cell?.prediction === labels[j]}
-              aria-label={`${count} cases: ${labelName(labels[i])} predicted as ${labelName(labels[j])}`}
-              onClick={() => setCell({ truth: labels[i], prediction: labels[j] })}>{count}</button>
-          ) : 0}</td>)}</tr>)}</tbody>
-      </table></div>
-      {selected && <div aria-live="polite">
-        <h4>{labelName(cell.truth)} predicted as {labelName(cell.prediction)}</h4>
+    <section className="error-explorer" aria-labelledby="error-explorer-title">
+      <header className="explorer-header">
+        <div>
+          <h3 id="error-explorer-title">Classification error explorer</h3>
+          <p>See how the model performs on each class and where it makes mistakes.</p>
+        </div>
+        <div className="explorer-model">
+          <label htmlFor="evaluation-model">Evaluation model</label>
+          <select id="evaluation-model" value={name} onChange={(event) => { setName(event.target.value); setCell(null); }}>
+            {names.map((model) => <option key={model} value={model}>{modelNames[model] ?? model}</option>)}
+          </select>
+        </div>
+      </header>
+
+      <dl className="explorer-stats">
+        <div><dt>Accuracy</dt><dd>{percent(run.accuracy)}</dd></div>
+        <div><dt>Macro-F1</dt><dd>{percent(run.macro_f1)}</dd></div>
+        <div><dt>Test images</dt><dd>{total.toLocaleString()}</dd></div>
+      </dl>
+
+      <div className="explorer-tables">
+        <div className="explorer-panel">
+          <div className="explorer-panel-header">
+            <h4 id="class-performance-title">Per-class performance</h4>
+            <p>Precision, recall and F1 for each recorded class.</p>
+          </div>
+          <div className="evaluation-table" tabIndex={0} role="region" aria-labelledby="class-performance-title">
+            <table className="class-performance" aria-labelledby="class-performance-title">
+              <thead><tr><th scope="col">Class</th><th scope="col">Precision</th><th scope="col">Recall</th><th scope="col">F1</th><th scope="col">Cases</th></tr></thead>
+              <tbody>{run.per_class.map((row) => (
+                <tr key={row.label}>
+                  <th scope="row">{labelName(row.label)}</th><td>{percent(row.precision)}</td>
+                  <td>{percent(row.recall)}</td><td className="class-f1">{percent(row.f1)}</td><td>{row.support}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="explorer-panel">
+          <div className="explorer-panel-header">
+            <h4 id="confusion-title">Confusion matrix</h4>
+            <p>Rows are recorded labels. Columns are predictions. Select a count to see cases.</p>
+          </div>
+          <div className="matrix-legend">
+            <span><i className="matrix-key matrix-match" aria-hidden="true" /> Correct</span>
+            <span><i className="matrix-key matrix-error" aria-hidden="true" /> Misclassified</span>
+          </div>
+          <div className="evaluation-table" tabIndex={0} role="region" aria-labelledby="confusion-title">
+            <table className="confusion-matrix" aria-labelledby="confusion-title">
+              <thead><tr><th scope="col">Recorded label</th>{labels.map((label) => <th scope="col" key={label}>{labelName(label)}</th>)}</tr></thead>
+              <tbody>{run.confusion.map((row, i) => {
+                const rowTotal = row.reduce((sum, count) => sum + count, 0);
+                return <tr key={labels[i]}><th scope="row">{labelName(labels[i])}</th>
+                  {row.map((count, j) => <td key={labels[j]}>{count ? (
+                    <button className={i === j ? 'matrix-match' : 'matrix-error'}
+                      style={{ '--matrix-fill': percent(0.13 + 0.54 * count / rowTotal) }}
+                      type="button" aria-pressed={cell?.truth === labels[i] && cell?.prediction === labels[j]}
+                      aria-label={`${count} cases: ${labelName(labels[i])} predicted as ${labelName(labels[j])}`}
+                      onClick={() => setCell({ truth: labels[i], prediction: labels[j] })}>{count}</button>
+                  ) : <span className="matrix-empty">0</span>}</td>)}
+                </tr>;
+              })}</tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      {release && <p className="explorer-footnote">Counts use the original benchmark predictions, before image screening and low-confidence withholding.</p>}
+      {selected && <section className="explorer-cases" aria-labelledby="selected-cases-title" aria-live="polite">
+        <div className="explorer-case-heading">
+          <h4 id="selected-cases-title">{labelName(cell.truth)} predicted as {labelName(cell.prediction)}</h4>
+          <span>{selected.length} {selected.length === 1 ? 'example' : 'examples'}</span>
+        </div>
+        {selected.length === 0 && <p>Example images are unavailable for this group.</p>}
         <div className="lab-cards">{selected.map((row) => <article key={row.id}>
-          <h5>{row.id}</h5><p>True label: {labelName(row.true)}. Prediction: {labelName(row.predicted)}.</p>
+          <h5>{row.id}</h5>
           <p>{(row.unsure || row.status === 'low_confidence') ? 'Prediction withheld · ' : ''}
             {row.status === 'outside_profile' ? 'Image screened out · ' : ''}
             {release ? 'Original benchmark score' : 'Confidence'} {percent(row.confidence)}</p>
           {row.overlay ? <img loading="lazy" src={row.overlay.startsWith('/') ? row.overlay : base + row.overlay} alt="MedCAM overlay for this test case" /> : <p>MedCAM overlay unavailable for this case.</p>}
         </article>)}</div>
-      </div>}
-      <h4>Confidence-based abstention</h4>
-      <p>Predictions below {percent(run.threshold)} are withheld. The threshold was selected on Kaggle validation data.</p>
-      {release && <p>Coverage includes image screening. {run.selective.screen_rejected} inputs failed the image screen.</p>}
-      <Coverage evidence={run.selective} />
+      </section>}
     </section>
   );
 }
@@ -107,38 +154,15 @@ function ChallengeSet({ evidence }) {
 export default function EvaluationLab({ names }) {
   const evaluation = useReport(base + 'evaluation.json');
   const release = useReport('/api/results/evaluation');
-  const ablation = useReport(base + 'ablation.json');
   const data = release.data ?? evaluation.data;
-  const comparison = data?.ensemble ?? evaluation.data?.ensemble;
-  const crop = ablation.data;
   return <div className="evaluation-lab">
     {data && Object.keys(data.models).length ? <ErrorExplorer key={data.release ? "release" : "local"} evidence={data.models} labels={data.labels} modelNames={names} release={data.release} />
       : <p role="status">{evaluation.loading || release.loading ? 'Checking for verified evaluation results…'
         : evaluation.error || release.error ? 'The evaluation report could not be read.'
-          : 'The error explorer and abstention metrics are awaiting completed checkpoints.'}</p>}
-    <section aria-labelledby="ensemble-title">
-      <h3 id="ensemble-title">Two-model ensemble</h3>
-      {comparison ? <>
-        <p>The validation-selected pair is {comparison.pair.map((model) => names[model] ?? model).join(' + ')}. The single-model baseline is {names[comparison.baseline] ?? comparison.baseline}.</p>
-        {comparison.candidates && <p>Models evaluated for selection: {comparison.candidates.map((model) => names[model] ?? model).join(', ')}.</p>}
-        <div className="evaluation-table"><table>
-          <thead><tr><th scope="col">Test metric</th><th scope="col">Baseline</th><th scope="col">Ensemble</th></tr></thead>
-          <tbody><tr><th scope="row">Macro-F1</th><td>{percent(comparison.baseline_macro_f1)}</td><td>{percent(comparison.macro_f1)}</td></tr>
-            <tr><th scope="row">Recall · {labelName(comparison.weakest_class)}</th><td>{percent(comparison.baseline_recall)}</td><td>{percent(comparison.recall)}</td></tr></tbody>
-        </table></div>
-      </> : <p>Requires two completed models evaluated on the same split and seed.</p>}
-    </section>
+          : 'The error explorer is awaiting completed checkpoints.'}</p>}
     {evaluation.data?.external && <section aria-labelledby="challenge-title">
       <h3 id="challenge-title">External scan challenge set</h3>
       <ChallengeSet evidence={evaluation.data.external} />
     </section>}
-    <section aria-labelledby="ablation-title">
-      <h3 id="ablation-title">Margin-crop ablation</h3>
-      {crop ? <>
-        <p>{crop.model}, seed {crop.seed}, with {percent(crop.margin)} cropped per edge in the crop variant.</p>
-        <p>Validation macro-F1 · baseline {percent(crop.validation.baseline)} · crop {percent(crop.validation.crop)}.</p>
-        <p>The selected {crop.selected} checkpoint achieved {percent(crop.test.macro_f1)} macro-F1 on the held-out test set.</p>
-      </> : <p>Awaiting matched baseline and crop runs. Validation selects the checkpoint for the held-out test.</p>}
-    </section>
   </div>;
 }

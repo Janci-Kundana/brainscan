@@ -4,6 +4,8 @@
 
 [Research results and evaluation instructions](docs/study/README.md) cover three seeds, external MRI cohorts, robustness, preprocessing and calibration. See also the [project and literature comparison](docs/Final_Project_Comparison.md).
 
+BrainScan AI is a local web app and research benchmark for classifying one brain MRI slice as glioma, meningioma, pituitary tumour or no tumour. The landing page explains the dataset audit, and MRI Analysis runs one classifier or compares all seven. Both pages use the same dark background.
+
 ## Local web workspace
 
 Install Python 3.11 and Node.js 22.12+ with npm. With Git installed, run
@@ -29,15 +31,20 @@ npm --prefix frontend run build
 python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
 ```
 
-Open [MRI Analysis](http://127.0.0.1:8000/analysis/). Upload a de-identified 8-bit PNG or JPEG slice (10 MiB maximum, up to 12 megapixels) or use the bundled, attributed Kaggle test image. Missing release weights download on first use. The service processes uploads in memory on CPU. Keep the server local. For frontend development, run `npm --prefix frontend run dev` alongside the API.
+For frontend development, keep the API on port 8000, run `npm --prefix frontend run dev` in a second terminal and open the URL printed by Vite. Vite forwards `/api` requests to the local API.
 
-- **Run model** returns calibrated class scores and a Grad-CAM overlay when the model accepts the image.
-- **Z-score normalization** is experimental and off by default. It works with both run buttons. Change it and rerun the same scan to compare. The original upload is screened first and remains the background for Grad-CAM. The optional step matches foreground brightness and contrast (pixels above 10/255) to the training reference before each model's standard transforms. It uses a separate validation calibration profile. Scores may still be overconfident on external scans.
-  Both prediction endpoints accept the query parameter `zscore=true` and return the applied boolean setting. To reproduce the optional profile from local validation images, run `python -m experiments.fit_zscore new_profile.json` from the repository root with the full research dependencies.
-- **Compare all seven** averages the seven calibrated distributions, then applies ensemble temperature scaling. Agreement counts each model’s top choice before its individual cutoff. Select a row to switch heatmaps. Times measure the forward pass only.
-- **Model Lab** shows the published seed-42 confusion matrices, per-class results, MedCAM examples, and selective accuracy and coverage. **Dataset Lab** explains the split.
+### Use the workspace
+
+- In [MRI Analysis](http://127.0.0.1:8000/analysis/), choose or drop a de-identified 8-bit PNG or JPEG slice, or select **Use example scan** to load the bundled Kaggle image. Uploads can be up to 10 MiB and 12 megapixels, with a minimum of 32 pixels per side. The local API processes uploads in memory on CPU and downloads missing weights on first use when started manually.
+- **Run model** uses the selected classifier (MobileNetV2 by default). An accepted result shows calibrated class scores. Select **Show Grad-CAM** in the scan preview when a heatmap is available.
+- **Compare all 7 models** averages the seven calibrated distributions, then applies ensemble temperature scaling. Agreement counts each model’s top choice before its individual cutoff. Select a result row to inspect that model’s scores and heatmap. Reported times measure the forward pass only.
+- In **Model Lab**, open **Detailed evaluation reports** to explore the published seed-42 confusion matrices, per-class results and available MedCAM examples. Select a count in the matrix to inspect example cases. The [landing page dataset section](http://127.0.0.1:8000/#datasets) describes the split.
 
 The server screens format, dimensions, opacity, colour and image appearance before classification. The profile cannot establish that a file is an MRI. If the input fails screening, the server returns HTTP 422. If confidence is too low, or fewer than five models agree for the ensemble, the affected result withholds its label, class distribution and overlay. Accepted member models remain inspectable when the ensemble abstains. Scores can be wrong even with unanimous agreement. Heatmaps show model influence and cannot delineate a tumour.
+
+### API-only preprocessing experiment
+
+MRI Analysis uses the default preprocessing. To test experimental foreground Z-score matching, send a raw scan to `POST /api/predict?model=mobilenetv2&zscore=true` or `POST /api/compare?zscore=true` with `Content-Type` set to `image/png` or `image/jpeg`. Both endpoints return the applied `zscore` boolean. The API screens the original image before matching foreground brightness and contrast. The experiment uses a separate calibration profile, and Grad-CAM uses the original image as its background. Fit a profile with `python -m experiments.fit_zscore new_profile.json` from the project root with the research dependencies and local validation cache.
 
 ### Reproduce the reliability checks
 
@@ -48,13 +55,28 @@ python -m experiments.fit_reliability
 python -m experiments.audit_workspace
 ```
 
-Restart the API after refitting. See the [audit notes](reports/prediction_audit/README.md) for operating points, counts and limitations. The 408 test images were excluded from fitting. Shared patient or image groups can still bias performance on this split. Independent external validation remains outstanding.
+Restart the API after refitting. See the [audit notes](reports/prediction_audit/README.md) for operating points, counts and limitations. The 408 test images were excluded from fitting. Shared patient or image groups can still bias performance on this split. The [follow-up study](docs/study/README.md) reports exploratory results on two external cohorts. Patient-level validation on an independent cohort remains outstanding.
 
 For the API tests, install `pytest` and `httpx` and run `python -m pytest tests/test_workspace.py tests/test_checkpoints.py`. The live comparison test uses the local test slice and seven checkpoints when available.
 
 ## Seed 42 benchmark
 
 All seven models used fold 0 of the frozen unique split. The [benchmark table](results/tables/kaggle_models_summary.csv) reports test scores on 408 images. Each model has one run. The [metrics](results/metrics), [predictions](results/predictions) and [MedCAM overlays](results/figures/medcam) are available for each run.
+
+### Comparison with the separate BrainScan project
+
+The [documented comparison](docs/Final_Project_Comparison.md) uses the original benchmark snapshots from both projects. Both started from the same 7,200 Kaggle images and evaluated on different partitions.
+
+| Measure | This project | Separate BrainScan project |
+| --- | --- | --- |
+| Split approach | One representative per detected duplicate group | Retains images and keeps grouped files together |
+| Training / validation / test images | 2,035 / 407 / 408 | 5,143 / 1,028 / 1,029 |
+| Classifiers in the local app | Seven | Three |
+| Best reported accuracy on each split | 97.06% (MobileNetV2) | 98.06% (ResNet18) |
+
+Only 56 images appeared in both test sets, and the training sets also differed. The reported scores describe each benchmark, and a direct accuracy ranking would require a shared split.
+
+### Benchmark implementation
 
 ConvNeXt V2-Tiny and DINOv3 ConvNeXt-Tiny ran on Apple MPS. MedViT V2-Tiny used the [Kaggle GPU training script](experiments/kaggle_models/medvit_kaggle.py) and reached its best validation macro F1 at epoch 40.
 
@@ -76,7 +98,7 @@ For a full benchmark, supply the [Kaggle dataset](https://www.kaggle.com/dataset
 ## Scope & Pipeline (Kaggle Dataset, Orientation-Aware Deduplication)
 - **Phase 0–1 (Kaggle Inventory & EDA):** Unified inventory and quality audit (`7,200` Kaggle Brain Tumor MRI v2 images across `glioma`, `meningioma`, `notumor`, `pituitary`, `0` corrupt) with upright + H-Flip/V-Flip/Rot180 perceptual hashes in `src/data/inventory.py`, [dataset_card.json](data/manifests/dataset_card.json), and [notebooks/01_eda.ipynb](notebooks/01_eda.ipynb).
 - **Phase 2 (Experiment E01 — Orientation-Invariant Leakage Audit):** Audited exact SHA-256, decoded `256x256` grayscale SHA-256, and `pHash` across upright, H-Flip, V-Flip, and Rot180 (`T=4`), revealing **`1,242 / 1,600 (77.62%)`** official Kaggle `Testing` leakage (**`100.00%`** in `notumor`) across `2,858` unique clusters (`src/data/deduplication.py`, [leakage_report.md](experiments/leakage/leakage_report.md), [notebooks/02_leakage_audit.ipynb](notebooks/02_leakage_audit.ipynb)).
-- **Phase 3 (Cross-Class Cleanup & Leak-Free Unique Splits):** Removed `32` verified cross-class duplicate images (`8` clusters) via orientation-invariant Pearson check (`src/data/kaggle_clean.py`) and froze **`splits_kaggle_unique_clean.csv`** (`2,850` canonical unique scans: `2,035` train / `407` val / `408` test) with **0 upright, flip, or 180°-rotation leakage** verified by `pytest`.
+- **Phase 3 (Cross-class cleanup and frozen split)** removed 32 verified cross-class duplicates across eight clusters using orientation-aware Pearson correlation. The [frozen split](data/manifests/splits_kaggle_unique_clean.csv) contains 2,850 representative slices, with 2,035 for training, 407 for validation and 408 for testing. The project’s duplicate checks found zero crossings for the orientations they test. Patient-level independence remains unverified.
 - **Phase 4–6 (Unified 7-Model Benchmark & MedCAM):** `224x224` caching, training-only normalization & inverse-frequency class weights (`src/data/preprocessing.py`, `src/data/dataset.py`, `src/training/train_kaggle_models.py`), multi-model benchmark (`experiments/kaggle_models/run_kaggle_benchmark.py`), and MedCAM XAI overlays (`src/explainability/medcam_xai.py`) across:
   - Baselines: `cnn` (`CustomCNN`), `resnet18`, `mobilenetv2`
   - Modern & Foundation Models: `convnextv2_tiny`, `medvit_v2`, `mobilenetv4_conv_medium`, `dinov3_convnext_tiny`
@@ -104,9 +126,10 @@ python -m experiments.kaggle_models.run_kaggle_benchmark --aggregate-only
 - [docs/dataset_documentation.md](docs/dataset_documentation.md)
 - [experiments/leakage/leakage_report.md](experiments/leakage/leakage_report.md)
 - [docs/ai_log.md](docs/ai_log.md)
+
 ## Model Lab evaluation
 
-The built-in Model Lab reads the release benchmark and reliability audit. To produce a local comparison report, use the completed metrics JSON files and their matching best checkpoints. Use one run per architecture from the same seed on the frozen unique Kaggle split.
+Model Lab loads `/api/results/evaluation` for the benchmark and falls back to `/evaluation/evaluation.json` if the API report is unavailable. To generate a local report, use completed metrics JSON files and their matching best checkpoints. Use one run per architecture from the same seed on the frozen unique Kaggle split. The default output directory is `frontend/public/evaluation/`. Rebuild the frontend after changing its contents when serving the production build.
 
 ```powershell
 python -m experiments.kaggle_models.publish_evaluation results/metrics/kaggle_resnet18_unique_clean_s42_f0.json results/metrics/kaggle_mobilenetv2_unique_clean_s42_f0.json --checkpoints checkpoints --generate-overlays
@@ -122,7 +145,7 @@ The same validation threshold is used for Kaggle and external results. The expor
 
 ### Margin-crop ablation
 
-Run this after reviewing the error explorer and deciding that a border-crop experiment is warranted. This trains both variants using a fixed split, seed, architecture, and settings. Both training runs stop before test evaluation. The crop is selected only if it improves validation macro-F1. The selected checkpoint is evaluated once on test and the report appears in Model Lab.
+Run this after reviewing the error explorer and deciding that a border-crop experiment is warranted. This trains both variants using a fixed split, seed, architecture, and settings. Both training runs stop before test evaluation. The crop is selected only if it improves validation macro-F1. The selected checkpoint is evaluated once on test and the script writes the report to the work directory and the configured publish directory.
 
 ```powershell
 python -m experiments.kaggle_models.run_margin_ablation --config configs/resnet18.yaml --work-dir data/raw/margin-ablation --seed 42 --margin 0.05

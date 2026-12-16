@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Activity, ArrowLeft, ArrowRight, ArrowUpRight, Crosshair, Database, FlaskConical, ImageUp, Layers, ScanLine, X } from 'lucide-react';
+import { ArrowRight, ImageUp, Layers, ScanLine, X } from 'lucide-react';
 import ScanResults from './ScanResults.jsx';
 import EvaluationLab from './EvaluationLab.jsx';
 import { SiteFooter, SiteHeader } from './SiteChrome.jsx';
@@ -7,7 +7,6 @@ import { SiteFooter, SiteHeader } from './SiteChrome.jsx';
 const tabs = [
   { id: 'analysis', label: 'MRI Analysis', icon: ScanLine },
   { id: 'models', label: 'Model Lab', icon: Layers },
-  { id: 'datasets', label: 'Dataset Lab', icon: Database },
 ];
 
 const models = [
@@ -21,19 +20,12 @@ const models = [
 ];
 
 const names = Object.fromEntries(models.map(({ id, name }) => [id, name]));
-const classes = ['Glioma', 'Meningioma', 'Pituitary', 'No tumour'];
-const datasets = [
-  { name: 'Original collection', track: '7,200 MRI slices', classes, detail: '5,600 training and 1,600 testing images in the source dataset. Related scans can occur across these partitions.' },
-  { name: 'Seed 42 benchmark', track: '2,850 selected slices', classes, detail: '2,035 training, 407 validation and 408 test images. Each detected duplicate cluster contributes one image. Patient independence is unverified.' },
-];
-
 function Analysis({ sample, setSample, available }) {
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState('');
   const [error, setError] = useState('');
   const [dragging, setDragging] = useState(false);
   const [model, setModel] = useState('mobilenetv2');
-  const [zscore, setZscore] = useState(false);
   const [results, setResults] = useState(null);
   const [busy, setBusy] = useState(false);
   const [overlaid, setOverlaid] = useState(false);
@@ -65,13 +57,10 @@ function Analysis({ sample, setSample, available }) {
         if (!example.ok) throw new Error('Local sample unavailable. Choose a scan instead.');
         body = await example.blob();
       }
-      const query = new URLSearchParams({ zscore: String(zscore) });
-      if (!compare) query.set('model', model);
-      const response = await fetch((compare ? '/api/compare?' : '/api/predict?') + query,
-        { method: 'POST', body, signal });
+      const endpoint = compare ? '/api/compare' : '/api/predict?' + new URLSearchParams({ model });
+      const response = await fetch(endpoint, { method: 'POST', body, signal });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail?.message || data.detail || 'Could not run the models.');
-      if (data.zscore !== zscore) throw new Error('Restart the local server to use this normalization setting.');
       if (!signal.aborted) setResults(data);
     } catch (err) {
       if (!signal.aborted) setError(err instanceof TypeError || err instanceof SyntaxError
@@ -140,8 +129,8 @@ function Analysis({ sample, setSample, available }) {
     <>
     <div className="analysis-grid">
       <section className="analysis-controls" aria-labelledby="analysis-title">
-        <h2 id="analysis-title">MRI Analysis</h2>
-        <p>Use one de-identified brain MRI slice. Avoid screenshots, montages and images with annotations. Other scan types can produce misleading scores.</p>
+        <h2 id="analysis-title">Add a scan</h2>
+        <p>Use one de-identified brain MRI slice. Avoid screenshots, montages and annotations.</p>
         <input
           ref={input}
           type="file"
@@ -166,8 +155,9 @@ function Analysis({ sample, setSample, available }) {
         >
           <ImageUp size={21} aria-hidden="true" />
           <span><strong>Choose or drop a scan</strong><small>8-bit PNG or JPEG · up to 10 MB</small></span>
-          <ArrowUpRight size={16} aria-hidden="true" />
         </button>
+        {available && <button className="text-button" type="button" onClick={openSample}>Use example scan</button>}
+        {sample && available === false && <p>Example scan unavailable. Choose a local file above.</p>}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="field">
           <label htmlFor="model">Model</label>
@@ -175,27 +165,18 @@ function Analysis({ sample, setSample, available }) {
             {models.map(({ name, id }) => <option value={id} key={id}>{name}</option>)}
           </select>
         </div>
-        <label className="zscore-option">
-          <span>Z-score normalization <small>Experimental</small></span>
-          <input type="checkbox" role="switch" checked={zscore}
-            aria-label="Z-score normalization" aria-describedby="zscore-info"
-            onChange={event => { reset(); setZscore(event.target.checked); }} />
-        </label>
-        <p id="zscore-info">Adjusts scan brightness and contrast after screening. Results may improve or worsen.</p>
         <div className="run-actions">
-          <button className="primary" disabled={!image || busy} onClick={() => run(false)}>Run model <ArrowRight size={16}/></button>
-          <button className="compare-action" disabled={!image || busy} onClick={() => run(true)}>Compare all seven</button>
+          <button className="primary" disabled={!image || busy} onClick={() => run(false)}>Run model <ArrowRight size={16} aria-hidden="true" /></button>
+          <button className="text-button" disabled={!image || busy} onClick={() => run(true)}>Compare all 7 models</button>
         </div>
-        {available && <button className="text-button" type="button" onClick={openSample}>Load test image <ArrowRight size={15} /></button>}
-        {sample && available === false && <p>Test image unavailable. Choose a local file above.</p>}
-        {busy && <p role="status">Screening the image and checking model scores… Missing weights download on first use.</p>}
+        {busy && <p role="status">Analyzing scan… The first run may take longer.</p>}
       </section>
 
       <section className="preview" aria-labelledby="preview-title">
         <header className="preview-header">
-          <h3 id="preview-title"><Activity size={16} aria-hidden="true" /> Scan viewer</h3>
+          <h3 id="preview-title">Scan preview</h3>
           {image && (
-            <button className="icon-button" type="button" onClick={clearPreview} aria-label="Clear scan viewer">
+            <button className="icon-button" type="button" onClick={clearPreview} aria-label="Remove scan">
               <X size={18} aria-hidden="true" />
             </button>
           )}
@@ -213,13 +194,12 @@ function Analysis({ sample, setSample, available }) {
               </div>
             </>
           ) : (
-            <div className="preview-empty">
-              <Crosshair size={38} strokeWidth={1} aria-hidden="true" />
-              <p>No scan selected</p>
-            </div>
+            <p className="preview-empty">No scan selected</p>
           )}
         </div>
-        <p className="preview-note" role="status">{results ? (overlay ? names[model] + ' · Warm areas influenced the top class. Grad-CAM does not outline a tumour.' : selectedResult?.abstained ? 'Prediction withheld. No heatmap is shown.' : 'No distinct heatmap for this output.') : 'Research only · The screen checks image appearance. It cannot confirm MRI modality.'}</p>
+        {results && <p className="preview-note" role="status">{overlay
+          ? 'Warm areas influenced the top class. Grad-CAM does not outline a tumour.'
+          : 'Heatmap unavailable for this result.'}</p>}
       </section>
     </div>
     {results && <ScanResults results={results} selected={model} names={names}
@@ -231,12 +211,11 @@ function Analysis({ sample, setSample, available }) {
 function ModelLab({ metrics }) {
   return (
     <section className="lab-content" aria-labelledby="model-lab-title">
-      <h2 id="model-lab-title">Model Lab</h2>
+      <h2 id="model-lab-title">Model benchmarks</h2>
       <p>Seed 42 · 408 held-out images. Related patient slices may cross partitions.</p>
       <div className="lab-cards">
         {models.map(({ id, name, role, description }) => (
           <article key={name}>
-            <Layers size={21} aria-hidden="true" />
             <p className="eyebrow">{role}</p>
             <h3>{name}</h3>
             <p>{description}</p>
@@ -244,27 +223,10 @@ function ModelLab({ metrics }) {
           </article>
         ))}
       </div>
-      <EvaluationLab names={names} />
-    </section>
-  );
-}
-
-function DatasetLab() {
-  return (
-    <section className="lab-content" aria-labelledby="dataset-lab-title">
-      <h2 id="dataset-lab-title">Dataset Lab</h2>
-      <p>Explore the two dataset tracks and how each limits leakage across splits.</p>
-      <div className="lab-cards dataset-cards">
-        {datasets.map(({ name, track, classes, detail }) => (
-          <article key={name}>
-            <Database size={21} aria-hidden="true" />
-            <p className="eyebrow">{track}</p>
-            <h3>{name}</h3>
-            <p>{detail}</p>
-            <ul className="class-list">{classes.map((label) => <li key={label}>{label}</li>)}</ul>
-          </article>
-        ))}
-      </div>
+      <details className="evaluation-details">
+        <summary>Detailed evaluation reports</summary>
+        <EvaluationLab names={names} />
+      </details>
     </section>
   );
 }
@@ -305,10 +267,9 @@ export default function Workspace() {
       <SiteHeader workspace />
       <main className="workspace-band">
         <section id="workspace" className="workspace shell" aria-labelledby="workspace-title" tabIndex={-1}>
-          <a className="workspace-back" href="/"><ArrowLeft size={15} aria-hidden="true" /> Back to overview</a>
           <div className="workspace-heading">
             <h1 id="workspace-title">Research workspace</h1>
-            <p><FlaskConical size={15} aria-hidden="true" /> {health?.policy_version === 1 ? 'Local API online · research only' : health ? 'API unavailable' : 'Checking local API'}</p>
+            {health && health.policy_version !== 1 && <p role="status">Analysis server unavailable</p>}
           </div>
           <div className="workspace-surface">
             <div className="tabs" role="tablist" aria-label="Research tools">
@@ -328,9 +289,6 @@ export default function Workspace() {
             </div>
             <div id="panel-models" role="tabpanel" aria-labelledby="tab-models" hidden={activeTab !== 'models'} tabIndex={0}>
               <ModelLab metrics={metrics} />
-            </div>
-            <div id="panel-datasets" role="tabpanel" aria-labelledby="tab-datasets" hidden={activeTab !== 'datasets'} tabIndex={0}>
-              <DatasetLab />
             </div>
           </div>
         </section>

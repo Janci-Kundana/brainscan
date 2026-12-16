@@ -11,7 +11,6 @@ function Brand() {
 }
 
 export function SiteHeader({ workspace = false }) {
-  const overview = workspace ? '/' : '';
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef(null);
 
@@ -22,7 +21,7 @@ export function SiteHeader({ workspace = false }) {
         menuButton.current?.focus();
       }
     }}>
-      <div className="shell nav-layout">
+      <div className={`shell nav-layout${workspace ? ' workspace-nav' : ''}`}>
         <Brand />
         {!workspace && (
           <button className="mobile-menu" type="button" ref={menuButton} aria-expanded={menuOpen}
@@ -32,11 +31,13 @@ export function SiteHeader({ workspace = false }) {
             {menuOpen ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
           </button>
         )}
-        <nav id="main-navigation" aria-label="Main navigation" className={menuOpen ? 'menu-open' : undefined}>
-          <a href={`${overview}#research`} onClick={() => setMenuOpen(false)}>Research</a>
-          <a href={`${overview}#methodology`} onClick={() => setMenuOpen(false)}>Methodology</a>
-          <a href={`${overview}#datasets`} onClick={() => setMenuOpen(false)}>Datasets</a>
-        </nav>
+        {!workspace && (
+          <nav id="main-navigation" aria-label="Main navigation" className={menuOpen ? 'menu-open' : undefined}>
+            <a href="#research" onClick={() => setMenuOpen(false)}>Research</a>
+            <a href="#methodology" onClick={() => setMenuOpen(false)}>Methodology</a>
+            <a href="#datasets" onClick={() => setMenuOpen(false)}>Datasets</a>
+          </nav>
+        )}
         {workspace ? (
           <a href="/" className="nav-action">Project overview <ArrowUpRight size={16} aria-hidden="true" /></a>
         ) : (
