@@ -15,6 +15,8 @@ BrainScan AI is a local web app and research benchmark for classifying one brain
 
 ## Local web workspace
 
+**MRI Analysis uses all three training seeds.** The launcher downloads missing files for all 21 checkpoints and checks their SHA-256 hashes before use. The original training workspace can also read the extra files directly from the benchmark and MedViT output directories under `kaggle_runs/study_123_2026/`. Files use the name `kaggle_MODEL_unique_clean_sSEED_f0_best.pt` and the [recorded SHA-256 hashes](docs/study/checkpoints.csv). No retraining is needed.
+
 Install Python 3.11 and Node.js 22.12+ with npm. With Git installed, run
 
 ```bash
@@ -23,7 +25,7 @@ cd brainscan
 python run.py
 ```
 
-If your system uses a different Python command, use `python3.11 run.py` on macOS/Linux or `py -3.11 run.py` on Windows. The first run needs internet access to install dependencies in `.venv-web` and `frontend/node_modules`, build the interface and download seven verified checkpoints (about 472 MiB) from [the GitHub release](https://github.com/Janci-Kundana/brainscan/releases/tag/v1.0.0). You can upload your own images without the training dataset or retraining.
+If your system uses a different Python command, use `python3.11 run.py` on macOS/Linux or `py -3.11 run.py` on Windows. The first run needs internet access to install dependencies in `.venv-web` and `frontend/node_modules`, build the interface and download up to 1.4 GiB of weights from [v1.0.0 for seed 42](https://github.com/Janci-Kundana/brainscan/releases/tag/v1.0.0) and [v1.1.0 for seeds 123 and 2026](https://github.com/Janci-Kundana/brainscan/releases/tag/v1.1.0). You can upload your own images without the training dataset or retraining.
 
 The launcher opens [MRI Analysis](http://127.0.0.1:8000/analysis/) in your browser. Keep the terminal open and press Ctrl+C to stop. Run the same command to restart. Use `--port 8765` if port 8000 is busy or `--no-browser` to skip opening the browser.
 
@@ -43,19 +45,23 @@ For frontend development, keep the API on port 8000, run `npm --prefix frontend 
 ### Use the workspace
 
 - In [MRI Analysis](http://127.0.0.1:8000/analysis/), choose or drop a de-identified 8-bit PNG or JPEG slice, or select **Use example scan** to load the bundled Kaggle image. Uploads can be up to 10 MiB and 12 megapixels, with a minimum of 32 pixels per side. The local API processes uploads in memory on CPU and downloads missing weights on first use when started manually.
-- **Run model** uses the selected classifier (MobileNetV2 by default). An accepted result shows calibrated class scores. Select **Show Grad-CAM** in the scan preview when a heatmap is available.
+- **Run model** uses the selected classifier (MobileNetV2 by default). Each run averages the four-class probabilities from seeds 42, 123 and 2026 equally, then applies temperature scaling fitted on 396 screened validation slices. Grad-CAM uses gradients of the pooled winning score across all three networks. Select **Show Grad-CAM** in the scan preview when a heatmap is available.
 - **Compare all 7 models** averages the seven calibrated distributions, then applies ensemble temperature scaling. Agreement counts each model’s top choice before its individual cutoff. Select a result row to inspect that model’s scores and heatmap. Reported times measure the forward pass only.
-- In **Model Lab**, open **Detailed evaluation reports** to explore the published seed-42 confusion matrices, per-class results and available MedCAM examples. Select a count in the matrix to inspect example cases. The [landing page dataset section](http://127.0.0.1:8000/#datasets) describes the split.
+- In **Model Lab**, cards show [three-seed predictions](docs/study/all_seed_predictions.json) on the 408 test slices before screening. Open **Detailed evaluation reports** to explore the published seed-42 confusion matrices, per-class results and available MedCAM examples. Select a count in the matrix to inspect example cases. The [landing page dataset section](http://127.0.0.1:8000/#datasets) describes the split.
 
 The server screens format, dimensions, opacity, colour and image appearance before classification. The profile cannot establish that a file is an MRI. If the input fails screening, the server returns HTTP 422. If confidence is too low, or fewer than five models agree for the ensemble, the affected result withholds its label, class distribution and overlay. Accepted member models remain inspectable when the ensemble abstains. Scores can be wrong even with unanimous agreement. Heatmaps show model influence and cannot delineate a tumour.
 
 ### API-only preprocessing experiment
 
-MRI Analysis uses the default preprocessing. To test experimental foreground Z-score matching, send a raw scan to `POST /api/predict?model=mobilenetv2&zscore=true` or `POST /api/compare?zscore=true` with `Content-Type` set to `image/png` or `image/jpeg`. Both endpoints return the applied `zscore` boolean. The API screens the original image before matching foreground brightness and contrast. The experiment uses a separate calibration profile, and Grad-CAM uses the original image as its background. Fit a profile with `python -m experiments.fit_zscore new_profile.json` from the project root with the research dependencies and local validation cache.
+MRI Analysis uses the default preprocessing and requests `all_seeds=true` on both prediction endpoints. The response lists the seeds used. Direct API calls without this parameter retain the original seed-42 behavior for reproducibility. Experimental Z-score is available only for seed 42.
+
+With the full research dependencies and study outputs, use `python -m experiments.fit_all_seeds NEW_FOLDER` to reproduce the separate validation profile. Use `python -m experiments.evaluate_all_seeds NEW_REPORT.json` to recompute the website benchmark from the saved test probabilities. These metrics describe averaged predictions, which can differ from the mean of three accuracy scores.
+
+To test experimental foreground Z-score matching, send a raw scan to `POST /api/predict?model=mobilenetv2&zscore=true` or `POST /api/compare?zscore=true` with `Content-Type` set to `image/png` or `image/jpeg`. Both endpoints return the applied `zscore` boolean. The API screens the original image before matching foreground brightness and contrast. The experiment uses a separate calibration profile, and Grad-CAM uses the original image as its background. Fit a profile with `python -m experiments.fit_zscore new_profile.json` from the project root with the research dependencies and local validation cache.
 
 ### Reproduce the reliability checks
 
-The [saved policy](configs/reliability_s42.json) runs without the dataset and is tied to the release checkpoint hashes. The API uses it for uploads. The original benchmark files and the standalone checkpoint smoke test remain unchanged. To refit and audit with the local dataset, install SciPy, scikit-learn, scikit-image and httpx in the backend environment. Run these commands at the repository root.
+The [saved policy](configs/reliability_s42.json) runs without the dataset and is tied to the release checkpoint hashes. The API uses its input screen for all uploads. Three-seed predictions use the [separate calibration profile](configs/reliability_all_seeds.json). To refit and audit with the local dataset, install SciPy, scikit-learn, scikit-image and httpx in the backend environment. Run these commands at the repository root.
 
 ```bash
 python -m experiments.fit_reliability
@@ -110,7 +116,7 @@ python verify_models.py
 
 The first run downloads missing seed-42 checkpoints from [GitHub Releases](https://github.com/Janci-Kundana/brainscan/releases/tag/v1.0.0) into `checkpoints/` (about 472 MiB for all seven). The script checks SHA-256 before loading each model. Later runs work offline. If a local file differs from the release, move it to a backup location before retrying. The script preserves existing files.
 
-To download and check only one model, run `python verify_models.py --model mobilenetv2`. Add `--image path/to/scan.jpg` for a local research image. Without an image, the script uses a sample from the local dataset when available, otherwise a synthetic tensor. A PASS means inference worked. It does not measure accuracy.
+Run `python verify_models.py --all-seeds` to check all 21 checkpoints. To download and check only one seed-42 model, run `python verify_models.py --model mobilenetv2`. Add `--image path/to/scan.jpg` for a local research image. Without an image, the script uses a sample from the local dataset when available, otherwise a synthetic tensor. A PASS means inference worked. It does not measure accuracy.
 
 For a full benchmark, supply the [Kaggle dataset](https://www.kaggle.com/datasets/masoudnickparvar/brain-tumor-mri-dataset) under `Kaggle_Dataset/`. The DINOv3 model uses Meta's DINOv3 weights and is subject to the [DINOv3 license](licenses/DINOv3-LICENSE.md).
 

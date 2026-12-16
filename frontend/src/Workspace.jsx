@@ -57,10 +57,13 @@ function Analysis({ sample, setSample, available }) {
         if (!example.ok) throw new Error('Local sample unavailable. Choose a scan instead.');
         body = await example.blob();
       }
-      const endpoint = compare ? '/api/compare' : '/api/predict?' + new URLSearchParams({ model });
+      const query = new URLSearchParams({ all_seeds: 'true' });
+      if (!compare) query.set('model', model);
+      const endpoint = (compare ? '/api/compare?' : '/api/predict?') + query;
       const response = await fetch(endpoint, { method: 'POST', body, signal });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail?.message || data.detail || 'Could not run the models.');
+      if (data.seeds?.join(',') !== '42,123,2026') throw new Error('Restart the server to load all three training seeds.');
       if (!signal.aborted) setResults(data);
     } catch (err) {
       if (!signal.aborted) setError(err instanceof TypeError || err instanceof SyntaxError
@@ -165,11 +168,15 @@ function Analysis({ sample, setSample, available }) {
             {models.map(({ name, id }) => <option value={id} key={id}>{name}</option>)}
           </select>
         </div>
+        <div className="seed-summary">
+          <strong>All seeds</strong><span>42 · 123 · 2026</span>
+          <small>Each model averages three predictions with equal weight.</small>
+        </div>
         <div className="run-actions">
           <button className="primary" disabled={!image || busy} onClick={() => run(false)}>Run model <ArrowRight size={16} aria-hidden="true" /></button>
           <button className="text-button" disabled={!image || busy} onClick={() => run(true)}>Compare all 7 models</button>
         </div>
-        {busy && <p role="status">Analyzing scan… The first run may take longer.</p>}
+        {busy && <p role="status">Averaging three seeds per model… The first run may take longer.</p>}
       </section>
 
       <section className="preview" aria-labelledby="preview-title">
@@ -198,7 +205,7 @@ function Analysis({ sample, setSample, available }) {
           )}
         </div>
         {results && <p className="preview-note" role="status">{overlay
-          ? 'Warm areas influenced the top class. Grad-CAM does not outline a tumour.'
+          ? 'Warm areas influenced the top class across the three seeds. Grad-CAM does not outline a tumour.'
           : 'Heatmap unavailable for this result.'}</p>}
       </section>
     </div>
@@ -212,7 +219,7 @@ function ModelLab({ metrics }) {
   return (
     <section className="lab-content" aria-labelledby="model-lab-title">
       <h2 id="model-lab-title">Model benchmarks</h2>
-      <p>Seed 42 · 408 held-out images. Related patient slices may cross partitions.</p>
+      <p>Three-seed predictions · 408 held-out images before screening. Related patient slices may cross partitions.</p>
       <div className="lab-cards">
         {models.map(({ id, name, role, description }) => (
           <article key={name}>
@@ -224,7 +231,7 @@ function ModelLab({ metrics }) {
         ))}
       </div>
       <details className="evaluation-details">
-        <summary>Detailed evaluation reports</summary>
+        <summary>Detailed evaluation reports · original seed 42</summary>
         <EvaluationLab names={names} />
       </details>
     </section>
@@ -243,7 +250,7 @@ export default function Workspace() {
     const options = { signal: controller.signal };
     fetch('/api/health', options).then(r => r.json()).then(setHealth)
       .catch(() => { if (!controller.signal.aborted) setHealth({ sample: false }); });
-    fetch('/api/results/summary', options).then(r => r.json()).then(setMetrics).catch(() => {});
+    fetch('/api/results/summary?all_seeds=true', options).then(r => r.json()).then(setMetrics).catch(() => {});
     return () => controller.abort();
   }, []);
 

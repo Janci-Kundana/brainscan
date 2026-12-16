@@ -28,10 +28,10 @@ export default function ScanResults({ results, selected, select, names }) {
   const { ensemble, models } = results;
   const current = models.find(row => row.id === selected) || models[0];
   return <section className="scan-results" aria-label="Inference results">
-    <p className="score-warning">For research only. Image screening cannot verify that the upload is an MRI. Scores may be overconfident on other datasets.</p>
+    <p className="score-warning"><strong>Average of seeds {results.seeds.join(' · ')}</strong> · For research only. Image screening cannot verify that the upload is an MRI. Scores may be overconfident on other datasets.</p>
     {ensemble && <div className="mean-result">
       <div><p className="eyebrow">Calibrated ensemble</p><h2>{ensemble.abstained ? 'Prediction withheld' : labels[ensemble.label]}</h2>
-        <p>{ensemble.agreement} of {models.length} models agreed on the leading class before individual cutoffs.</p></div>
+        <p>{ensemble.agreement} of {models.length} models agreed after averaging their three seeds, before individual cutoffs.</p></div>
       <Distribution result={ensemble} />
     </div>}
     <div className={ensemble ? 'result-grid' : undefined}>

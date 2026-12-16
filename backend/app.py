@@ -1,5 +1,6 @@
 """Local research workspace. Run from the project root with python -m uvicorn backend.app:app."""
 import csv
+import json
 import logging
 from pathlib import Path
 
@@ -26,7 +27,9 @@ def health():
 
 
 @app.get('/api/results/summary')
-def summary():
+def summary(all_seeds: bool = False):
+    if all_seeds:
+        return json.loads((ROOT / 'docs/study/all_seed_predictions.json').read_text())
     with (ROOT / 'results/tables/kaggle_models_summary.csv').open() as f:
         return {r['model']: {'accuracy': float(r['accuracy_mean']), 'f1': float(r['macro_f1_mean'])}
                 for r in csv.DictReader(f)}
@@ -44,7 +47,7 @@ def sample():
     return FileResponse(SAMPLE)
 
 
-async def run(request, names, zscore):
+async def run(request, names, zscore, all_seeds):
     if request.headers.get('content-type', '').split(';')[0] not in ('image/jpeg', 'image/png'):
         raise HTTPException(415, 'Upload a PNG or JPEG.')
     data = bytearray()
@@ -53,28 +56,30 @@ async def run(request, names, zscore):
             raise HTTPException(413, 'Choose a file up to 10 MB.')
         data.extend(chunk)
     try:
-        return await run_in_threadpool(analyze, data, names, zscore=zscore)
+        return await run_in_threadpool(analyze, data, names, zscore=zscore, all_seeds=all_seeds)
     except OutsideProfile as exc:
         raise HTTPException(422, detail={'reason': 'outside_profile', 'message': str(exc)}) from exc
     except ValueError as exc:
         if 'checksum' in str(exc).lower() or 'SHA-256' in str(exc) or 'checkpoint' in str(exc):
-            raise HTTPException(503, 'Verify the model files with python verify_models.py.') from exc
+            raise HTTPException(503, 'Verify the model files with python verify_models.py --all-seeds.') from exc
         raise HTTPException(422, str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(503, 'Missing model files. Install the verified seed 123 and 2026 weights in checkpoints/.') from exc
     except (RuntimeError, OSError) as exc:
         logging.exception('Inference failed')
         raise HTTPException(503, 'Check the server and checkpoint downloads, then retry.') from exc
 
 
 @app.post('/api/predict')
-async def single(request: Request, model: str, zscore: bool = False):
+async def single(request: Request, model: str, zscore: bool = False, all_seeds: bool = False):
     if model not in MODELS:
         raise HTTPException(422, 'Select a supported model.')
-    return await run(request, [model], zscore)
+    return await run(request, [model], zscore, all_seeds)
 
 
 @app.post('/api/compare')
-async def compare(request: Request, zscore: bool = False):
-    return await run(request, MODELS, zscore)
+async def compare(request: Request, zscore: bool = False, all_seeds: bool = False):
+    return await run(request, MODELS, zscore, all_seeds)
 
 
 app.mount('/medcam', StaticFiles(directory=ROOT / 'results/figures/medcam'), name='medcam')

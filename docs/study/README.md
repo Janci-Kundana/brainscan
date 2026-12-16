@@ -2,7 +2,7 @@
 
 16 December 2026 · Final Project · Research use only
 
-The same frozen split supplied 2,035 training, 407 validation and 408 test images. The app uses seed 42. The other seeds measure variation from retraining on the same split. They do not provide new independent test cases.
+The same frozen split supplied 2,035 training, 407 validation and 408 test images. The app now averages probabilities from all three seeds. The original single-seed tables measure variation from retraining on the same split. They do not provide new independent test cases.
 
 ## Which model performed best?
 
@@ -50,6 +50,6 @@ python -m experiments.mri_study robustness_replay.csv --suite stress
 
 The [replay script](../../experiments/mri_study.py) verifies the selected weights and writes a new CSV with individual top-choice metrics before screening. It reads the fixed test set by default. Add `--models cnn` for a short run. Supply `--manifest cohort.csv` for prepared PNG or JPEG slices with columns `id,path,label`. Paths are relative to that CSV. Labels are glioma, meningioma, notumor and pituitary. Histogram matching also requires the original training images.
 
-Use `--seed 123` or `--seed 2026` with `--weights DIRECTORY` containing the corresponding best checkpoints named `kaggle_MODEL_unique_clean_sSEED_f0_best.pt`. The existing release provides seed 42. The extra weights, raw data, participant identifiers and individual external predictions are excluded. Exact external replay needs the original prepared samples. The [calibration script](../../experiments/fit_zscore.py) can fit a new profile from the internal validation set without overwriting the shipped profiles.
+Use `--seed 123` or `--seed 2026` with `--weights DIRECTORY` containing the corresponding best checkpoints named `kaggle_MODEL_unique_clean_sSEED_f0_best.pt`. Run `python verify_models.py --all-seeds` for the weights from GitHub Releases. Raw data, participant identifiers and individual external predictions are excluded. Exact external replay needs the original prepared samples. The [calibration script](../../experiments/fit_zscore.py) can fit a new profile from the internal validation set without overwriting the shipped profiles.
 
 See the [original comparison with BrainScan and published studies](../Final_Project_Comparison.md) for the earlier release and caveats about grouping.

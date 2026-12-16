@@ -456,3 +456,17 @@ html:has(.scan-inspection[open]) { overflow: hidden; }
 .result-row { grid-template-columns: minmax(0, 1fr) auto 64px; }
 .distribution div { grid-template-columns: 94px 1fr 64px; }
 .scan-results .withheld { padding: 14px; color: #f5d494; background: #201f19; margin-block: 12px; border-radius: 5px; }
+
+.seed-summary {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 5px 12px;
+  margin-block: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 14px;
+}
+.seed-summary span { font: 13px var(--mono); color: var(--accent); }
+.seed-summary small { grid-column: 1 / -1; color: var(--muted); line-height: 1.5; }

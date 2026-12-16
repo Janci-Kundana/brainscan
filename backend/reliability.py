@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from src.models.checkpoints import CHECKSUMS
+from src.models.checkpoints import CHECKSUMS, SEEDS, seed_digests
 from backend.normalization import REFERENCE
 
 PROFILE = Path(__file__).resolve().parents[1] / 'configs/reliability_s42.json'
@@ -49,6 +49,17 @@ def zscore_policy():
             raise RuntimeError('Mismatched Z-score calibration profile')
     if tuple(profile['reference']) != REFERENCE:
         raise RuntimeError('Mismatched Z-score intensity reference')
+    return profile
+
+
+@lru_cache(maxsize=1)
+def all_seed_policy():
+    profile = json.loads(PROFILE.with_name('reliability_all_seeds.json').read_text())
+    base = policy()
+    if (tuple(profile['seeds']) != SEEDS or profile['checkpoints'] != seed_digests()
+            or any(profile[key] != base[key] for key in ('version', 'split_sha256', 'val_screen_pass'))
+            or any(profile['checkpoints'].get(k) != v for k, v in CHECKSUMS.items())):
+        raise RuntimeError('Study weights and calibration profile do not match')
     return profile
 
 

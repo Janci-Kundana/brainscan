@@ -71,15 +71,17 @@ def build_frontend():
 def serve(args):
     import uvicorn
     from backend.app import app, MODELS
-    from backend.reliability import policy
-    from src.models.checkpoints import ensure_checkpoint
+    from backend.reliability import all_seed_policy, policy
+    from src.models.checkpoints import SEEDS, seed_checkpoint
 
     policy()
-    print('Checking seven model files (up to 472 MiB on first run)...', flush=True)
-    def fetch(name):
+    all_seed_policy()
+    print('Checking 21 checkpoints for seven models across three seeds...', flush=True)
+    def fetch(item):
+        name, seed = item
         for attempt in range(3):
             try:
-                return ensure_checkpoint(name)
+                return seed_checkpoint(name, seed)
             except RuntimeError:
                 if attempt == 2:
                     raise
@@ -87,7 +89,10 @@ def serve(args):
                 time.sleep(2 ** attempt)
 
     with ThreadPoolExecutor(max_workers=3) as pool:
-        list(pool.map(fetch, MODELS))
+        try:
+            list(pool.map(fetch, [(name, seed) for seed in SEEDS for name in MODELS]))
+        except FileNotFoundError as exc:
+            raise SystemExit(str(exc)) from exc
     url = f'http://127.0.0.1:{args.port}/analysis/'
     server = uvicorn.Server(uvicorn.Config(app, host='127.0.0.1', port=args.port))
 

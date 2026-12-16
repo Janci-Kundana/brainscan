@@ -178,3 +178,68 @@ def test_zscore_live_comparison():
     assert single['zscore'] and single['models'][0]['confidence'] == result['models'][0]['confidence']
     again = post('predict?model=cnn&zscore=false', data).json()
     assert again['models'][0]['confidence'] == plain['models'][0]['confidence']
+
+
+def test_seed_pool_averages_probabilities_and_uses_all_gradients():
+    from backend.inference import average_logits
+    scores = [torch.tensor(v, requires_grad=True) for v in (
+        [10., 0., 0., 0.], [0., 3., 0., 0.], [0., 3., 0., 0.])]
+    logits = average_logits(scores)
+    expected = sum(s.double().softmax(0) for s in scores) / 3
+    assert torch.allclose(logits.exp(), expected)
+    assert logits.argmax() == 1
+    assert all(g.abs().sum() > 0 for g in torch.autograd.grad(logits[1], scores))
+
+
+def test_all_seed_api_guards():
+    data = SAMPLE.read_bytes()
+    assert post('compare?all_seeds=true&zscore=true', data).status_code == 422
+    with patch('backend.inference.load', side_effect=FileNotFoundError('missing')):
+        result = post('predict?model=cnn&all_seeds=true', data)
+        assert result.status_code == 503 and 'models' not in result.json()
+    metrics = client.get('/api/results/summary?all_seeds=true').json()
+    for name in MODELS:
+        assert metrics[name]['n'] == 408
+        assert metrics[name]['shown_correct'] <= metrics[name]['shown'] <= 408
+
+
+def test_all_seed_live_comparison():
+    from backend.inference import SEEDS, decode, load
+    from backend.reliability import all_seed_policy
+    from src.models.checkpoints import seed_checkpoint
+    for model in MODELS:
+        for seed in SEEDS[1:]:
+            try:
+                seed_checkpoint(model, seed)
+            except FileNotFoundError:
+                raise unittest.SkipTest('Requires the additional seed weights')
+    data = SAMPLE.read_bytes()
+    image = decode(data)
+    result = post('compare?all_seeds=true', data).json()
+    assert result['seeds'] == [42, 123, 2026]
+    assert [r['id'] for r in result['models']] == list(MODELS)
+    members = []
+    for row in result['models']:
+        name = row['id']
+        with torch.no_grad():
+            scores = []
+            for seed in SEEDS:
+                net, tx, _ = load(name, seed)
+                scores.append(net(tx(image)[None])[0].double().softmax(0))
+        expected, probs = decision((sum(scores) / 3).log(), all_seed_policy()[name], LABELS)
+        assert row['label'] == expected['label']
+        assert abs(row['confidence'] - expected['confidence']) < 1e-8
+        if row['abstained']:
+            assert row['overlay'] is None and row['probabilities'] is None
+        elif row['overlay']:
+            with Image.open(io.BytesIO(base64.b64decode(row['overlay']))) as im:
+                assert im.size == (224, 224)
+                im.verify()
+        members.append(probs)
+    assert any(r['overlay'] for r in result['models'])
+    ensemble = combine(members, all_seeds=True)
+    assert result['ensemble']['agreement'] == ensemble['agreement'] <= 7
+    assert abs(result['ensemble']['confidence'] - ensemble['confidence']) < 1e-8
+    single = post('predict?model=cnn&all_seeds=true', data).json()
+    assert single['seeds'] == result['seeds']
+    assert single['models'][0]['confidence'] == result['models'][0]['confidence']

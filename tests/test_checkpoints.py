@@ -42,3 +42,20 @@ class DownloadTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             cp.ensure_checkpoint("../unknown")
         self.fetch.assert_not_called()
+
+    def test_extra_seed_assets_use_new_release_and_reuse_verified_files(self):
+        for seed in (123, 2026):
+            filename = f'kaggle_cnn_unique_clean_s{seed}_f0_best.pt'
+            digest = hashlib.sha256(b'ok').hexdigest()
+            with patch.object(cp, 'seed_digests', return_value={filename: digest}):
+                self.fetch.reset_mock()
+                self.fetch.return_value = io.BytesIO(b'ok')
+                self.assertEqual(cp.seed_checkpoint('cnn', seed), self.folder / filename)
+                self.assertEqual(cp.seed_checkpoint('cnn', seed).read_bytes(), b'ok')
+                self.fetch.assert_called_once_with(f"{cp.EXTRA_URL}/{filename}", timeout=90)
+
+    def test_extra_seed_rejects_invalid_download(self):
+        self.fetch.return_value = io.BytesIO(b'corrupt')
+        with self.assertRaisesRegex(ValueError, 'SHA-256'):
+            cp.seed_checkpoint('cnn', 123)
+        self.assertEqual(list(self.folder.iterdir()), [])
