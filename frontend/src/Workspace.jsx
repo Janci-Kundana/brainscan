@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Activity, ArrowLeft, ArrowRight, ArrowUpRight, Crosshair, Database, FlaskConical, ImageUp, Layers, ScanLine, X } from 'lucide-react';
 import ScanResults from './ScanResults.jsx';
+import EvaluationLab from './EvaluationLab.jsx';
 import { SiteFooter, SiteHeader } from './SiteChrome.jsx';
 
 const tabs = [
@@ -243,6 +244,7 @@ function ModelLab({ metrics }) {
           </article>
         ))}
       </div>
+      <EvaluationLab names={names} />
     </section>
   );
 }

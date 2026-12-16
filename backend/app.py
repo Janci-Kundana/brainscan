@@ -9,11 +9,12 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
+from backend.model_lab import release_evaluation
 from backend.inference import MODELS, analyze
 from backend.reliability import OutsideProfile, policy
 
 ROOT = Path(__file__).resolve().parents[1]
-SAMPLE = ROOT / 'Kaggle_Dataset/Training/glioma/Tr-gl_1022.jpg'
+SAMPLE = ROOT / 'backend/samples/Tr-gl_1022.jpg'
 LIMIT = 10 * 1024 * 1024
 torch.set_num_threads(min(4, torch.get_num_threads()))
 app = FastAPI(title='MRI research workspace')
@@ -29,6 +30,11 @@ def summary():
     with (ROOT / 'results/tables/kaggle_models_summary.csv').open() as f:
         return {r['model']: {'accuracy': float(r['accuracy_mean']), 'f1': float(r['macro_f1_mean'])}
                 for r in csv.DictReader(f)}
+
+
+@app.get('/api/results/evaluation')
+def evaluation():
+    return release_evaluation(ROOT, MODELS, policy())
 
 
 @app.get('/api/sample')
@@ -70,6 +76,8 @@ async def single(request: Request, model: str, zscore: bool = False):
 async def compare(request: Request, zscore: bool = False):
     return await run(request, MODELS, zscore)
 
+
+app.mount('/medcam', StaticFiles(directory=ROOT / 'results/figures/medcam'), name='medcam')
 
 dist = ROOT / 'frontend/dist'
 if dist.is_dir():

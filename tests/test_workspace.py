@@ -28,6 +28,19 @@ def test_summary():
     assert client.get('/api/health').json()['status'] == 'ok'
 
 
+def test_model_lab_uses_release_test_and_screening_results():
+    response = client.get('/api/results/evaluation')
+    assert response.status_code == 200
+    report = response.json()
+    assert set(report['models']) == set(MODELS)
+    assert len(report['ensemble']['pair']) == 2
+    for model in report['models'].values():
+        assert sum(map(sum, model['confusion'])) == model['selective']['total'] == 408
+        assert [row['label'] for row in model['per_class']] == list(LABELS)
+        overlay = next(row['overlay'] for row in model['examples'] if row['overlay'])
+        assert client.get(overlay).headers['content-type'] == 'image/png'
+
+
 def test_validation():
     assert post('predict?model=invalid', b'x').status_code == 422
     assert post('compare', b'bad').status_code == 422

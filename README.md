@@ -29,13 +29,13 @@ npm --prefix frontend run build
 python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
 ```
 
-Open [MRI Analysis](http://127.0.0.1:8000/analysis/). Upload a de-identified 8-bit PNG or JPEG slice (10 MiB maximum, up to 12 megapixels) or use the test image if the dataset is installed. Missing release weights download on first use. The service processes uploads in memory on CPU. Keep the server local. For frontend development, run `npm --prefix frontend run dev` alongside the API.
+Open [MRI Analysis](http://127.0.0.1:8000/analysis/). Upload a de-identified 8-bit PNG or JPEG slice (10 MiB maximum, up to 12 megapixels) or use the bundled, attributed Kaggle test image. Missing release weights download on first use. The service processes uploads in memory on CPU. Keep the server local. For frontend development, run `npm --prefix frontend run dev` alongside the API.
 
 - **Run model** returns calibrated class scores and a Grad-CAM overlay when the model accepts the image.
 - **Z-score normalization** is experimental and off by default. It works with both run buttons. Change it and rerun the same scan to compare. The original upload is screened first and remains the background for Grad-CAM. The optional step matches foreground brightness and contrast (pixels above 10/255) to the training reference before each model's standard transforms. It uses a separate validation calibration profile. Scores may still be overconfident on external scans.
   Both prediction endpoints accept the query parameter `zscore=true` and return the applied boolean setting. To reproduce the optional profile from local validation images, run `python -m experiments.fit_zscore new_profile.json` from the repository root with the full research dependencies.
 - **Compare all seven** averages the seven calibrated distributions, then applies ensemble temperature scaling. Agreement counts each model’s top choice before its individual cutoff. Select a row to switch heatmaps. Times measure the forward pass only.
-- **Model Lab** reads the saved seed-42 results. **Dataset Lab** explains the split.
+- **Model Lab** shows the published seed-42 confusion matrices, per-class results, MedCAM examples, and selective accuracy and coverage. **Dataset Lab** explains the split.
 
 The server screens format, dimensions, opacity, colour and image appearance before classification. The profile cannot establish that a file is an MRI. If the input fails screening, the server returns HTTP 422. If confidence is too low, or fewer than five models agree for the ensemble, the affected result withholds its label, class distribution and overlay. Accepted member models remain inspectable when the ensemble abstains. Scores can be wrong even with unanimous agreement. Heatmaps show model influence and cannot delineate a tumour.
 
@@ -104,3 +104,26 @@ python -m experiments.kaggle_models.run_kaggle_benchmark --aggregate-only
 - [docs/dataset_documentation.md](docs/dataset_documentation.md)
 - [experiments/leakage/leakage_report.md](experiments/leakage/leakage_report.md)
 - [docs/ai_log.md](docs/ai_log.md)
+## Model Lab evaluation
+
+The built-in Model Lab reads the release benchmark and reliability audit. To produce a local comparison report, use the completed metrics JSON files and their matching best checkpoints. Use one run per architecture from the same seed on the frozen unique Kaggle split.
+
+```powershell
+python -m experiments.kaggle_models.publish_evaluation results/metrics/kaggle_resnet18_unique_clean_s42_f0.json results/metrics/kaggle_mobilenetv2_unique_clean_s42_f0.json --checkpoints checkpoints --generate-overlays
+```
+
+Use the actual receipt filenames if the training export uses a different run tag. Use `--cache-dir` if the Kaggle image cache was moved and `--device cuda` if desired. The exporter selects confidence thresholds at 90% target coverage and selects the strongest validation macro-F1 single model and equal-weight pair before reading test images. The weakest class comes from validation recall. Test results report the baseline and ensemble macro-F1 and recall for that class. Existing MedCAM figures are used when available. `--generate-overlays` adds a representative example for populated confusion cells.
+
+### External challenge set
+
+Provide `--external-manifest path/to/cases.csv` with columns `id,kind,path,source,label,label_evidence`. Paths are relative to the CSV. Supply a source and label evidence for each `real_mri` case. Use `synthetic` or `unsuitable` with a blank label for stress tests. Count only eligible real MRI cases toward external accuracy. The audit checks the full Kaggle inventory using file and decoded hashes and orientation-aware perceptual hashes. It can exclude detected repeats and cannot certify patient independence. Preserve public provenance and keep patient information out of the CSV.
+
+The same validation threshold is used for Kaggle and external results. The exporter reports answered cases and accuracy among answered real cases. Synthetic and unsuitable cases show model behavior individually. Include only scans and metadata approved for use in the local or hosted evaluation viewer. Generated reports live under `frontend/public/evaluation/` and are ignored by Git. The manifest and external scan files stay outside the public output.
+
+### Margin-crop ablation
+
+Run this after reviewing the error explorer and deciding that a border-crop experiment is warranted. This trains both variants using a fixed split, seed, architecture, and settings. Both training runs stop before test evaluation. The crop is selected only if it improves validation macro-F1. The selected checkpoint is evaluated once on test and the report appears in Model Lab.
+
+```powershell
+python -m experiments.kaggle_models.run_margin_ablation --config configs/resnet18.yaml --work-dir data/raw/margin-ablation --seed 42 --margin 0.05
+```
