@@ -6,6 +6,13 @@
 
 BrainScan AI is a local web app and research benchmark for classifying one brain MRI slice as glioma, meningioma, pituitary tumour or no tumour. The landing page explains the dataset audit, and MRI Analysis runs one classifier or compares all seven. Both pages use the same dark background.
 
+## Presentation guide
+
+1. **Problem and prior work.** Introduce four-class brain MRI slice classification. Use the [literature and project comparison](docs/Final_Project_Comparison.md) for background. Include the dataset and split alongside each published accuracy so the audience can interpret the comparison.
+2. **Dataset and split.** The original Kaggle dataset contains **7,200 MRI slices**. After auditing duplicates and reviewing cross-class conflicts, we retained one representative per detected group. The frozen benchmark uses **2,850 slices**, with 2,035 for training, 407 for validation and 408 for testing. Patient identifiers are unavailable, so patient-level independence remains unverified. [Dataset documentation](docs/dataset_documentation.md) · [Duplicate audit](experiments/leakage/leakage_report.md)
+3. **Models and results.** Show the Custom CNN baseline, the six comparison models, and the table below. Add one confusion matrix and its per-class precision and recall from **Model Lab → Detailed evaluation reports**. [Benchmark CSV](results/tables/kaggle_models_summary.csv) · [Per-run metrics](results/metrics)
+4. **Our contributions and demo.** Show the orientation-aware duplicate audit, matched seven-model evaluation, calibrated predictions with an **Unsure** outcome, and the clickable error explorer. Use **Use example scan** in MRI Analysis for a reproducible live demo. Add a saved MedCAM figure and explain that it shows which regions influenced a prediction. [Saved MedCAM figures](results/figures/medcam) · [Prediction audit](reports/prediction_audit/README.md)
+
 ## Local web workspace
 
 Install Python 3.11 and Node.js 22.12+ with npm. With Git installed, run
@@ -31,7 +38,7 @@ npm --prefix frontend run build
 python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
 ```
 
-For frontend development, keep the API on port 8000, run `npm --prefix frontend run dev` in a second terminal and open the URL printed by Vite. Vite forwards `/api` requests to the local API.
+For frontend development, keep the API on port 8000, run `npm --prefix frontend run dev` in a second terminal and open the URL printed by Vite. Vite forwards `/api` requests and saved `/medcam` images to the local backend.
 
 ### Use the workspace
 
@@ -62,6 +69,18 @@ For the API tests, install `pytest` and `httpx` and run `python -m pytest tests/
 ## Seed 42 benchmark
 
 All seven models used fold 0 of the frozen unique split. The [benchmark table](results/tables/kaggle_models_summary.csv) reports test scores on 408 images. Each model has one run. The [metrics](results/metrics), [predictions](results/predictions) and [MedCAM overlays](results/figures/medcam) are available for each run.
+
+| Model | Test accuracy | Test macro F1 |
+| --- | ---: | ---: |
+| Custom CNN | 83.82% | 84.42% |
+| ResNet18 | 95.59% | 95.60% |
+| MobileNetV2 | 97.06% | 97.03% |
+| ConvNeXt V2-Tiny | 96.08% | 96.25% |
+| MedViT V2-Tiny | 93.63% | 92.80% |
+| MobileNetV4 Conv Medium | 96.08% | 95.88% |
+| DINOv3 ConvNeXt-Tiny | 94.85% | 94.63% |
+
+This table uses the seed-42 benchmark predictions before the app’s screening and confidence cutoffs. The [multi-seed study](docs/study/README.md) and [accepted-case metrics](reports/prediction_audit/README.md) report separate evaluations.
 
 ### Comparison with the separate BrainScan project
 
@@ -146,6 +165,8 @@ The same validation threshold is used for Kaggle and external results. The expor
 ### Margin-crop ablation
 
 Run this after reviewing the error explorer and deciding that a border-crop experiment is warranted. This trains both variants using a fixed split, seed, architecture, and settings. Both training runs stop before test evaluation. The crop is selected only if it improves validation macro-F1. The selected checkpoint is evaluated once on test and the script writes the report to the work directory and the configured publish directory.
+
+Training and standalone MedCAM exports align heatmaps with the cropped MRI the model saw. The standalone exporter uses the checkpoint’s model and preprocessing metadata when available and requires all model weights to load before writing any figures.
 
 ```powershell
 python -m experiments.kaggle_models.run_margin_ablation --config configs/resnet18.yaml --work-dir data/raw/margin-ablation --seed 42 --margin 0.05
