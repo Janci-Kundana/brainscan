@@ -18,7 +18,7 @@ import torch.nn.functional as F
 from medcam import medcam
 
 from src.data.dataset import BrainMRIDataset
-from src.data.preprocessing import build_transforms, get_or_compute_norm_stats
+from src.data.preprocessing import build_transforms, crop_margin, get_or_compute_norm_stats
 from src.models.kaggle_models import build_kaggle_model, get_default_cam_layer
 from src.utils.config import get_project_root, load_config, resolve_path
 from src.utils.io import ensure_dir, write_json
@@ -148,8 +148,9 @@ def save_medcam_overlay(
     pred_label: str = "",
     true_label: str = "",
     confidence: float | None = None,
+    input_label: str = "Original MRI",
 ) -> Path:
-    """Save a 3-panel Matplotlib figure showing Original MRI, MedCAM Heatmap, and Overlay."""
+    """Save a 3-panel figure showing the model's MRI view, heatmap, and overlay."""
     out_file = Path(out_path)
     ensure_dir(out_file.parent)
 
@@ -166,7 +167,7 @@ def save_medcam_overlay(
 
     fig, axes = plt.subplots(1, 3, figsize=(11.5, 3.8), dpi=150)
     axes[0].imshow(img, cmap="gray")
-    axes[0].set_title("Original MRI" + (f" (True: {true_label})" if true_label else ""))
+    axes[0].set_title(input_label + (f" (True: {true_label})" if true_label else ""))
     axes[0].axis("off")
 
     axes[1].imshow(hmap, cmap="jet", vmin=0.0, vmax=1.0)
@@ -198,6 +199,7 @@ def generate_batch_explanations(
     backend: str = "gcam",
     layer: str | None = None,
     num_samples: int = 8,
+    margin_crop: float = 0.0,
 ) -> list[dict[str, Any]]:
     """Generate stratified MedCAM overlays across classes for a dataset split."""
     out_root = ensure_dir(Path(out_dir))
@@ -224,7 +226,9 @@ def generate_batch_explanations(
     records: list[dict[str, Any]] = []
     for idx in selected:
         tensor, label_id, image_id = dataset[idx]
-        raw_gray = dataset._load_224_array(idx)
+        display_gray = dataset._load_224_array(idx)
+        if margin_crop:
+            display_gray = crop_margin(torch.from_numpy(display_gray).unsqueeze(0), margin_crop)[0].numpy()
         res = generate_medcam_map(
             model=model,
             model_name=model_name,
@@ -237,13 +241,14 @@ def generate_batch_explanations(
         true_name = class_names[int(label_id)] if int(label_id) < len(class_names) else str(label_id)
         out_png = out_root / f"{image_id}_{backend}.png"
         save_medcam_overlay(
-            gray_image_01=raw_gray,
+            gray_image_01=display_gray,
             heatmap_01=res["heatmap"],
             out_path=out_png,
             title=f"{model_name} | {backend} ({res['layer']}) | {image_id}",
             pred_label=pred_name,
             true_label=true_name,
             confidence=float(res["pred_prob"]),
+            input_label="Cropped MRI (model input)" if margin_crop else "Original MRI",
         )
         records.append(
             {
@@ -282,11 +287,21 @@ def main() -> None:
 
     root = get_project_root()
     cfg = load_config(args.config) if args.config else load_config("configs/base.yaml")
-    class_names = list(cfg["datasets"]["kaggle"]["classes"])
+    model_name = args.model.strip().lower()
+    checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=True) if args.checkpoint else {}
+    if checkpoint.get("model_name", model_name) != model_name:
+        parser.error(f"Checkpoint is for {checkpoint['model_name']!r}, expected {model_name!r}.")
+    class_names = list(checkpoint.get("class_names", cfg["datasets"]["kaggle"]["classes"]))
     manifests_dir = resolve_path(cfg["paths"]["manifests_dir"], root)
 
-    mean, std = get_or_compute_norm_stats(args.split_file, fold=args.fold)
-    tf = build_transforms("test", in_channels=3, mean=mean, std=std)
+    model_cfg = cfg.get("model", {}) | checkpoint.get("config", {}).get("model", {})
+    in_channels = int(model_cfg.get("in_channels", 1 if model_name == "cnn" else 3))
+    margin_crop = float(checkpoint.get("margin_crop", 0.0))
+    if "norm_mean" in checkpoint and "norm_std" in checkpoint:
+        mean, std = checkpoint["norm_mean"], checkpoint["norm_std"]
+    else:
+        mean, std = get_or_compute_norm_stats(args.split_file, fold=args.fold)
+    tf = build_transforms("test", in_channels=in_channels, mean=mean, std=std, margin_crop=margin_crop)
     ds = BrainMRIDataset(
         manifest_path=manifests_dir / "dataset_manifest.csv",
         split_path=args.split_file,
@@ -297,22 +312,27 @@ def main() -> None:
         transform=tf,
     )
     model = build_kaggle_model(
-        model_name=args.model,
+        model_name=model_name,
         num_classes=len(class_names),
-        in_channels=3,
+        in_channels=in_channels,
         pretrained=bool(args.pretrained and args.checkpoint is None),
-        checkpoint_path=args.checkpoint,
+        dropout=float(model_cfg.get("dropout", 0.2)),
+        variant=str(model_cfg.get("variant", "tiny")),
     )
-    out_dir = args.out_dir or str(root / "results/figures/medcam" / args.model)
+    if args.checkpoint:
+        state = checkpoint.get("model_state_dict", checkpoint.get("state_dict", checkpoint))
+        model.load_state_dict(state, strict=True)
+    out_dir = args.out_dir or str(root / "results/figures/medcam" / model_name)
     records = generate_batch_explanations(
         model=model,
-        model_name=args.model,
+        model_name=model_name,
         dataset=ds,
         class_names=class_names,
         out_dir=out_dir,
         backend=args.backend,
         layer=args.layer,
         num_samples=args.num_samples,
+        margin_crop=margin_crop,
     )
     print(f"Generated {len(records)} MedCAM overlays -> {out_dir}")
 

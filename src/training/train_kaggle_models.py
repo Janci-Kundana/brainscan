@@ -309,6 +309,7 @@ def train_and_evaluate_kaggle(
             backend=backend,
             layer=xcfg.get("layer"),
             num_samples=n_maps,
+            margin_crop=margin_crop,
         )
 
     metrics_dir = ensure_dir(out_root / "metrics")
